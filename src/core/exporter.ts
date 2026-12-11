@@ -1,17 +1,19 @@
 import type p5 from "p5";
 import { PARAMETER_COMMENTS_MAP } from "../constants/palettes";
-import type { SwarmParameters } from "../types/swarm";
+import type { RandomTargets, SwarmParameters } from "../types/swarm";
 import { getFormattedDate } from "../utils/date";
+import { applyPostEffects } from "./renderers/postEffects";
 import type { SwarmEngine } from "./swarmEngine";
 import { renderSwarmScene } from "./swarmRenderer";
 
 /**
- * Export high-resolution raster image (JPEG) and accompanying JSONC settings.
+ * Export high-resolution raster image (JPEG, with post effects) and accompanying JSONC settings.
  */
 export function exportHighResolutionImage(
   p5Instance: p5,
   engine: SwarmEngine,
   params: SwarmParameters,
+  randomTargets?: RandomTargets,
 ): void {
   const multiplier = params.exportScaleMultiplier || 2;
   const targetWidth = (p5Instance.width || 1200) * multiplier;
@@ -19,12 +21,18 @@ export function exportHighResolutionImage(
 
   const offscreen = p5Instance.createGraphics(targetWidth, targetHeight);
   renderSwarmScene(offscreen, engine, targetWidth, targetHeight, params);
+  // Effect sizes are defined in screen CSS px: scale them to the export resolution
+  applyPostEffects(
+    offscreen,
+    params,
+    multiplier * offscreen.pixelDensity(),
+  );
 
   const timestamp = getFormattedDate();
   const baseFileName = `StickyAgentSwarm_${timestamp}_${Math.floor(targetWidth)}x${Math.floor(targetHeight)}`;
 
   p5Instance.save(offscreen, `${baseFileName}.jpg`);
-  exportJsoncFile(params, baseFileName);
+  exportJsoncFile(params, baseFileName, randomTargets);
 
   try {
     offscreen.remove();
@@ -35,6 +43,7 @@ export function exportHighResolutionImage(
 
 /**
  * Export SVG vector graphic of the current swarm state.
+ * Post effects are raster-only and are not applied to SVG.
  */
 export function exportSvgVector(
   p5Instance: p5,
@@ -66,22 +75,26 @@ export function exportSvgVector(
 
 /**
  * Export annotated JSONC settings file.
+ * The randomizer targets are stored under the `randomTargets` key.
  */
 export function exportJsoncFile(
   params: SwarmParameters,
   baseFileNameString?: string,
+  randomTargets?: RandomTargets,
 ): void {
   const timestamp = getFormattedDate();
   const filename = baseFileNameString
     ? `${baseFileNameString}.jsonc`
     : `StickyAgentSwarm_Settings_${timestamp}.jsonc`;
 
-  const jsonString = JSON.stringify(params, null, 4);
+  const payload = randomTargets ? { ...params, randomTargets } : params;
+  const jsonString = JSON.stringify(payload, null, 4);
   const lines = jsonString.split("\n");
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const match = line.match(/"([^"]+)":/);
+    // Annotate top-level keys only (nested randomTargets keys share some names)
+    const match = line.match(/^ {4}"([^"]+)":/);
     if (match?.[1]) {
       const key = match[1];
       if (PARAMETER_COMMENTS_MAP[key]) {
@@ -104,12 +117,18 @@ export function exportJsoncFile(
 }
 
 /**
- * Parse JSONC formatted string into SwarmParameters object, ignoring comments.
+ * Parse JSONC formatted string into SwarmParameters (and optional randomizer targets), ignoring comments.
  */
-export function parseJsoncContent(
-  jsoncString: string,
-): Partial<SwarmParameters> {
+export function parseJsoncContent(jsoncString: string): {
+  params: Partial<SwarmParameters>;
+  randomTargets?: Partial<RandomTargets>;
+} {
   // Strip single-line comments // ...
   const cleaned = jsoncString.replace(/\/\/.*$/gm, "");
-  return JSON.parse(cleaned);
+  const { randomTargets, ...params } = JSON.parse(
+    cleaned,
+  ) as Partial<SwarmParameters> & {
+    randomTargets?: Partial<RandomTargets>;
+  };
+  return { params, randomTargets };
 }

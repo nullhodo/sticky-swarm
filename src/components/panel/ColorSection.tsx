@@ -1,10 +1,18 @@
-import { CheckIcon, PaletteIcon, SparklesIcon } from "lucide-react";
+import {
+  BlendIcon,
+  CheckIcon,
+  PaletteIcon,
+  ShuffleIcon,
+  SparklesIcon,
+} from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { PREDEFINED_PALETTES } from "../../constants/palettes";
 import type { SwarmParameters } from "../../types/swarm";
+import { buildCssGradient } from "../../utils/colorUtils";
 import { AccordionSection } from "../ui/AccordionSection";
 import { CheckboxField } from "../ui/CheckboxField";
-import { SelectField } from "../ui/SelectField";
+import { PaletteDropdown } from "../ui/PaletteDropdown";
 import { SliderField } from "../ui/SliderField";
 
 interface ColorSectionProps {
@@ -16,6 +24,8 @@ interface ColorSectionProps {
     val: SwarmParameters[keyof SwarmParameters],
   ) => void;
   onRandomizePalette: () => void;
+  onShufflePaletteColors: () => void;
+  onGenerateGradientTheme: (baseHex: string) => void;
 }
 
 export const ColorSection: React.FC<ColorSectionProps> = ({
@@ -24,11 +34,10 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
   onToggle,
   onParamChange,
   onRandomizePalette,
+  onShufflePaletteColors,
+  onGenerateGradientTheme,
 }) => {
-  const paletteOptions = PREDEFINED_PALETTES.map((pal, idx) => ({
-    label: pal.title,
-    value: idx,
-  }));
+  const [gradientBaseColor, setGradientBaseColor] = useState("#3B82F6");
 
   const currentPalette =
     PREDEFINED_PALETTES[params.paletteIndex] || PREDEFINED_PALETTES[0];
@@ -52,12 +61,11 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
       onToggle={onToggle}
     >
       <div>
-        <SelectField
+        <PaletteDropdown
           label="カラーパレット"
-          value={params.paletteIndex}
-          options={paletteOptions}
-          onChange={(val) => {
-            const nextIdx = Number.parseInt(val, 10);
+          palettes={PREDEFINED_PALETTES}
+          selectedIndex={params.paletteIndex}
+          onSelect={(nextIdx) => {
             onParamChange("paletteIndex", nextIdx);
             const nextPal = PREDEFINED_PALETTES[nextIdx];
             if (nextPal && nextPal.colors.length > 0) {
@@ -158,6 +166,23 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
         </div>
       </div>
 
+      {/* Colors actually used for agents (may differ from the palette after shuffle / gradient theme) */}
+      <div className="space-y-1 pt-1 border-t border-gray-100">
+        <div className="flex items-center justify-between text-[11px] text-gray-500">
+          <span>使用中のエージェント色</span>
+          <span className="font-mono text-[10px] text-gray-400">
+            {params.availableObjectColors.length}色
+          </span>
+        </div>
+        <div
+          className="h-2 rounded-sm border border-black/10"
+          style={{
+            background: buildCssGradient(params.availableObjectColors),
+          }}
+          title={params.availableObjectColors.join(", ")}
+        />
+      </div>
+
       <div className="space-y-2 pt-1 border-t border-gray-100">
         <CheckboxField
           label="全エージェントを同じ色で統一"
@@ -221,14 +246,51 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onRandomizePalette}
-        className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 py-1.5 px-3 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
-      >
-        <SparklesIcon className="w-3.5 h-3.5 text-amber-700" />
-        <span>パレットをランダム切り替え</span>
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onRandomizePalette}
+          title="プリセットからパレットをランダムに選び直す"
+          className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 py-1.5 px-2 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
+        >
+          <SparklesIcon className="w-3.5 h-3.5 text-amber-700" />
+          <span>パレット切替</span>
+        </button>
+        <button
+          type="button"
+          onClick={onShufflePaletteColors}
+          title="今のパレットのまま、背景色とエージェント色の割り当てを入れ替える"
+          className="bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 py-1.5 px-2 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
+        >
+          <ShuffleIcon className="w-3.5 h-3.5 text-gray-600" />
+          <span>配色シャッフル</span>
+        </button>
+      </div>
+
+      {/* Gradient theme generator */}
+      <div className="space-y-1.5 pt-2 border-t border-gray-100">
+        <span className="block text-[11px] text-gray-500">
+          単色からグラデーションテーマを作成
+        </span>
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={gradientBaseColor}
+            onChange={(e) => setGradientBaseColor(e.target.value)}
+            className="w-8 h-8 rounded border border-gray-300 p-0.5 cursor-pointer shrink-0"
+            title="ベース色を選択"
+          />
+          <button
+            type="button"
+            onClick={() => onGenerateGradientTheme(gradientBaseColor)}
+            title="ベース色から明るい背景色と、濃淡・補色のエージェント色を作る"
+            className="flex-1 bg-gray-900 hover:bg-gray-800 text-white py-1.5 px-2 rounded text-xs font-medium transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+          >
+            <BlendIcon className="w-3.5 h-3.5" />
+            <span>グラデーション生成</span>
+          </button>
+        </div>
+      </div>
     </AccordionSection>
   );
 };

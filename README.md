@@ -10,6 +10,15 @@ Matter.js と p5.js を組み合わせた物理シミュレーション Web ア�
 
 直感的なパラメータ調整 UI、カラーパレット切り替え、Undo/Redo 履歴管理、高解像度 JPG 画像および SVG ベクター書き出し、mp4-muxer による 60fps H.264 MP4 動画録画を備えています。
 
+主な機能:
+
+- ポストエフェクト: フィルムグレイン、ビネット、周辺ぼかし、ハーフトーン、ディザリング、CMYK 版ずれ、リソグラフ、インクのにじみ、紙の質感 (画面表示・MP4・JPG に反映。SVG には反映しない)
+- 切り替えアニメーション: シミュレーション再生成時に fade / slide / zoom / wipe / swipe / cube から選んだトランジションを再生
+- カラー: グラデーションプレビュー付きパレット選択、パレット内の配色シャッフル、単色からのグラデーションテーマ生成
+- ランダム化: ランダム実行で変化させる項目をドロワーで選択、一定間隔で繰り返す自動ランダム更新
+- ループ録画: 自動ランダム更新を N 回繰り返しながら MP4 を撮影し、終了時に MP4 と JSONC を保存
+- JSONC 設定: パラメータとランダム化の対象を保存・読込
+
 ## 仕組み
 
 - 言語: TypeScript
@@ -58,17 +67,22 @@ sticky-swarm/
     │   ├── forces.ts         - パーリンノイズ外力、マウス操作、境界反発、速度制限
     │   ├── compoundMerger.ts - 複合剛体 (Compound Body) への非弾性融合
     │   ├── swarmRenderer.ts  - エージェント・拘束・デバッグベクトルの統合描画
+    │   ├── renderers/        - ポストエフェクト9種 (postEffects.ts で一括適用) と切り替えアニメーション (transitionRenderer.ts)
     │   ├── recorder.ts       - mp4-muxer / WebCodecs による 60fps MP4 録画マネージャー
     │   └── exporter.ts       - 高解像度画像 / SVG ベクター / JSONC 設定の書き出し
     ├── components/
     │   ├── ControlPanel.tsx  - 設定パネル UI コンテナ
-    │   ├── RecordingOverlay.tsx - 録画中 HUD オーバーレイ
-    │   ├── ui/               - 再利用可能な UI プリミティブ (Slider, Checkbox, Select, Accordion)
-    │   └── panel/            - 設定セクション群 (System, Agent, Connection, Interaction, Color, Export)
+    │   ├── RecordingOverlay.tsx - 録画中 HUD オーバーレイ (ループ録画の進捗表示)
+    │   ├── RandomTargetsDrawer.tsx - ランダム化する項目を選ぶドロワー
+    │   ├── ui/               - 再利用可能な UI プリミティブ (Slider, Checkbox, Select, Accordion, PaletteDropdown)
+    │   └── panel/            - 設定セクション群 (System, Agent, Connection, Interaction, Color, Effects, Randomize, Export)
     ├── hooks/
     │   └── useKeyboardShortcuts.ts - グローバルキーボードショートカット
     └── utils/
-        └── date.ts           - 日時フォーマット
+        ├── date.ts           - 日時フォーマット
+        ├── colorUtils.ts     - 色変換・グラデーションテーマ生成
+        ├── noiseUtils.ts     - エフェクト用ノイズ関数
+        └── randomizerUtils.ts - ランダム化対象に応じたパラメータ生成
 ```
 
 ## 実行方法

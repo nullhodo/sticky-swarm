@@ -184,8 +184,11 @@ export class VideoRecorderManager {
 
         const keyFrame = this.frameCounter % 60 === 0;
 
+        // mp4-muxer rejects chunks without a numeric duration, and a canvas
+        // VideoFrame carries none unless it is given here.
         const videoFrame = new VideoFrame(this.canvasElement, {
           timestamp: frameTimestampMicroseconds,
+          duration: Math.round(1_000_000 / 60),
         });
 
         this.videoEncoder.encode(videoFrame, { keyFrame });
@@ -271,12 +274,17 @@ export class VideoRecorderManager {
     console.log(`[MediaRecorder] Saved WebM file: ${filename}`);
   }
 
+  // Wall-clock start for the UI timer. Kept separate from recordingStartTimestamp,
+  // which the MP4 path re-bases to the first encoded frame.
+  private timerStartTimestamp = 0;
+
   private startTimer() {
     if (this.timerIntervalId) clearInterval(this.timerIntervalId);
+    this.timerStartTimestamp = performance.now();
 
     const updateTimer = () => {
       const elapsedSec = Math.floor(
-        (Date.now() - this.recordingStartTimestamp) / 1000,
+        Math.max(0, performance.now() - this.timerStartTimestamp) / 1000,
       );
       if (this.onStateChangeCallback) {
         this.onStateChangeCallback(this.isRecording, elapsedSec);
@@ -284,7 +292,7 @@ export class VideoRecorderManager {
     };
 
     updateTimer();
-    this.timerIntervalId = setInterval(updateTimer, 1000);
+    this.timerIntervalId = setInterval(updateTimer, 500);
   }
 
   private stopTimer() {
@@ -292,6 +300,7 @@ export class VideoRecorderManager {
       clearInterval(this.timerIntervalId);
       this.timerIntervalId = null;
     }
+    this.timerStartTimestamp = 0;
     if (this.onStateChangeCallback) {
       this.onStateChangeCallback(false, 0);
     }

@@ -15,25 +15,35 @@ import {
 } from "./core/exporter";
 import { VideoRecorderManager } from "./core/recorder";
 import {
+  applyPostEffects,
+  hasActivePostEffects,
+} from "./core/renderers/postEffects";
+import { getSurface, withRawContext } from "./core/renderers/surface";
+import { renderTransition } from "./core/renderers/transitionRenderer";
+import {
   LOGICAL_SPACE_HEIGHT,
   LOGICAL_SPACE_WIDTH,
   SwarmEngine,
 } from "./core/swarmEngine";
-import { renderSwarmScene } from "./core/swarmRenderer";
+import { renderSwarmHud, renderSwarmScene } from "./core/swarmRenderer";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import "./index.css";
 import {
+  autoRandomIntervalMsAtom,
   historyPointerAtom,
   historyStackAtom,
+  isAutoRandomActiveAtom,
+  isLoopRecordingActiveAtom,
   isPanelOpenAtom,
+  randomTargetsAtom,
   recordingStateAtom,
   swarmParamsAtom,
+  targetLoopsCountAtom,
 } from "./state/swarmStore";
-import type {
-  ArmPattern,
-  SwarmParameters,
-  TargetRule,
-} from "./types/swarm";
+import type { SwarmParameters } from "./types/swarm";
+import { generateGradientTheme, shuffled } from "./utils/colorUtils";
+import { getFormattedDate } from "./utils/date";
+import { buildRandomizedParameters } from "./utils/randomizerUtils";
 
 // Initialize p5 SVG plugin
 p5Svg(p5);
@@ -49,6 +59,13 @@ const App: React.FC = () => {
   const [, setIsPanelOpen] = useAtom(isPanelOpenAtom);
   const [historyStack, setHistoryStack] = useAtom(historyStackAtom);
   const [historyPointer, setHistoryPointer] = useAtom(historyPointerAtom);
+  const [randomTargets, setRandomTargets] = useAtom(randomTargetsAtom);
+  const [isAutoRandomActive, setIsAutoRandomActive] = useAtom(
+    isAutoRandomActiveAtom,
+  );
+  const [autoRandomIntervalMs] = useAtom(autoRandomIntervalMsAtom);
+  const [, setIsLoopRecordingActive] = useAtom(isLoopRecordingActiveAtom);
+  const [targetLoops] = useAtom(targetLoopsCountAtom);
 
   const p5ContainerRef = useRef<HTMLDivElement>(null);
   const p5InstanceRef = useRef<p5 | null>(null);
@@ -58,6 +75,18 @@ const App: React.FC = () => {
   const paramsRef = useRef<SwarmParameters>(params);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRestoringHistoryRef = useRef(false);
+  const randomTargetsRef = useRef(randomTargets);
+  const autoRandomIntervalMsRef = useRef(autoRandomIntervalMs);
+  const targetLoopsRef = useRef(targetLoops);
+  // Set when the simulation is reset; the draw loop then starts a transition
+  const transitionRequestRef = useRef(false);
+
+  // N-loop recording timers
+  const isLoopRecordingRef = useRef(false);
+  const loopTimersRef = useRef<{
+    timeouts: ReturnType<typeof setTimeout>[];
+    intervalId?: ReturnType<typeof setInterval>;
+  }>({ timeouts: [] });
 
   // Viewport Zoom & Pan State
   const zoomLevelRef = useRef(1.0);
@@ -84,6 +113,18 @@ const App: React.FC = () => {
     paramsRef.current = params;
   }, [params]);
 
+  useEffect(() => {
+    randomTargetsRef.current = randomTargets;
+  }, [randomTargets]);
+
+  useEffect(() => {
+    autoRandomIntervalMsRef.current = autoRandomIntervalMs;
+  }, [autoRandomIntervalMs]);
+
+  useEffect(() => {
+    targetLoopsRef.current = targetLoops;
+  }, [targetLoops]);
+
   // Push new state to history stack
   const pushStateToHistory = useCallback(
     (newParams: SwarmParameters) => {
@@ -100,6 +141,7 @@ const App: React.FC = () => {
   const handleRestart = useCallback(() => {
     if (engineRef.current) {
       engineRef.current.reset(paramsRef.current);
+      transitionRequestRef.current = true;
     }
   }, []);
 
@@ -188,72 +230,26 @@ const App: React.FC = () => {
   );
 
   const handleRandomizeAll = useCallback(() => {
-    const armPatterns: ArmPattern[] = [
-      "one_right",
-      "left_right",
-      "right_top",
-      "right_two",
-      "three_120",
-      "four_90",
-      "six_60",
-      "two_random_cardinal",
-    ];
-    const targetRules: TargetRule[] = [
-      "any",
-      "body_body",
-      "arm_arm",
-      "arm_tip_any_angle",
-      "arm_body",
-    ];
-
-    const randomPaletteIdx = Math.floor(
-      Math.random() * PREDEFINED_PALETTES.length,
-    );
-    const selectedPalette = PREDEFINED_PALETTES[randomPaletteIdx];
-    const randomBg =
-      selectedPalette.colors[
-        Math.floor(Math.random() * selectedPalette.colors.length)
-      ];
-
-    const availableColors = selectedPalette.colors.filter(
-      (c) => c.toUpperCase() !== randomBg.toUpperCase(),
+    const { nextParams, needsRestart } = buildRandomizedParameters(
+      paramsRef.current,
+      randomTargetsRef.current,
     );
 
-    const randomized: SwarmParameters = {
-      ...paramsRef.current,
-      agentCount: Math.floor(20 + Math.random() * 100),
-      movementSpeed: Number.parseFloat(
-        (0.5 + Math.random() * 2.5).toFixed(1),
-      ),
-      rotationSpeed: Number.parseFloat((Math.random() * 2.0).toFixed(1)),
-      baseRadius: Math.floor(10 + Math.random() * 25),
-      armLength: Math.floor(15 + Math.random() * 40),
-      armThickness: Math.floor(3 + Math.random() * 10),
-      armPattern:
-        armPatterns[Math.floor(Math.random() * armPatterns.length)],
-      targetRule:
-        targetRules[Math.floor(Math.random() * targetRules.length)],
-      stiffness: Number.parseFloat(
-        (0.05 + Math.random() * 0.45).toFixed(2),
-      ),
-      compoundOnAlign: Math.random() > 0.3,
-      paletteIndex: randomPaletteIdx,
-      backgroundColor: randomBg,
-      availableObjectColors:
-        availableColors.length > 0
-          ? availableColors
-          : ["#FFFFFF", "#000000"],
-      uniformColor: Math.random() > 0.5,
-      darkerArmColor: Math.random() > 0.5,
-      spawnNewAgents: Math.random() > 0.5,
-      maintainPopulation: Math.random() > 0.5,
-    };
-
-    setParams(randomized);
-    paramsRef.current = randomized;
-    handleRestart();
-    pushStateToHistory(randomized);
+    setParams(nextParams);
+    paramsRef.current = nextParams;
+    if (needsRestart) {
+      handleRestart();
+    } else if (engineRef.current) {
+      engineRef.current.currentParams = nextParams;
+    }
+    pushStateToHistory(nextParams);
   }, [setParams, handleRestart, pushStateToHistory]);
+
+  // Latest randomizer for timers (auto random / N-loop recording)
+  const randomizeRef = useRef(handleRandomizeAll);
+  useEffect(() => {
+    randomizeRef.current = handleRandomizeAll;
+  }, [handleRandomizeAll]);
 
   const handleRandomizePalette = useCallback(() => {
     const randomPaletteIdx = Math.floor(
@@ -295,6 +291,46 @@ const App: React.FC = () => {
     handleRestart();
     pushStateToHistory(updated);
   }, [setParams, handleRestart, pushStateToHistory]);
+
+  const applyColorScheme = useCallback(
+    (backgroundColor: string, objectColors: string[]) => {
+      const colors = objectColors.length > 0 ? objectColors : ["#FFFFFF"];
+      const updated: SwarmParameters = {
+        ...paramsRef.current,
+        backgroundColor,
+        availableObjectColors: colors,
+        uniformColorHex: colors[Math.floor(Math.random() * colors.length)],
+      };
+      setParams(updated);
+      paramsRef.current = updated;
+      handleRestart();
+      pushStateToHistory(updated);
+    },
+    [setParams, handleRestart, pushStateToHistory],
+  );
+
+  /** Re-pick background and agent colors within the current palette. */
+  const handleShufflePaletteColors = useCallback(() => {
+    const palette =
+      PREDEFINED_PALETTES[paramsRef.current.paletteIndex] ??
+      PREDEFINED_PALETTES[0];
+    const currentBg = paramsRef.current.backgroundColor.toUpperCase();
+    const order = shuffled(palette.colors);
+    // Prefer a background different from the current one
+    const bg =
+      order.find((c) => c.toUpperCase() !== currentBg) ?? order[0];
+    const rest = order.filter((c) => c.toUpperCase() !== bg.toUpperCase());
+    applyColorScheme(bg, rest.length > 0 ? rest : palette.colors);
+  }, [applyColorScheme]);
+
+  /** Build a background + agent color set from a single base color. */
+  const handleGenerateGradientTheme = useCallback(
+    (baseHex: string) => {
+      const theme = generateGradientTheme(baseHex);
+      applyColorScheme(theme.backgroundColor, theme.objectColors);
+    },
+    [applyColorScheme],
+  );
 
   const handleUndo = useCallback(() => {
     if (historyPointer > 0) {
@@ -338,17 +374,122 @@ const App: React.FC = () => {
     handleRestart,
   ]);
 
-  const handleStartRecord = useCallback(async () => {
+  const clearLoopTimers = useCallback(() => {
+    for (const t of loopTimersRef.current.timeouts) clearTimeout(t);
+    loopTimersRef.current.timeouts = [];
+    if (loopTimersRef.current.intervalId) {
+      clearInterval(loopTimersRef.current.intervalId);
+      loopTimersRef.current.intervalId = undefined;
+    }
+  }, []);
+
+  useEffect(() => clearLoopTimers, [clearLoopTimers]);
+
+  const handleStopNLoopRecord = useCallback(async () => {
+    if (!isLoopRecordingRef.current) return;
+    isLoopRecordingRef.current = false;
+    clearLoopTimers();
+    setIsLoopRecordingActive(false);
     if (recorderRef.current) {
+      const base = `sticky-swarm_${getFormattedDate()}_nloop_${targetLoopsRef.current}x${autoRandomIntervalMsRef.current}ms`;
+      await recorderRef.current.stopRecording(`${base}.mp4`);
+      exportJsoncFile(paramsRef.current, base, randomTargetsRef.current);
+    }
+  }, [clearLoopTimers, setIsLoopRecordingActive]);
+
+  /** Record N randomize cycles (one every auto-random interval) into one MP4. */
+  const handleStartNLoopRecord = useCallback(async () => {
+    const recorder = recorderRef.current;
+    if (!recorder || isLoopRecordingRef.current) return;
+
+    clearLoopTimers();
+    setIsAutoRandomActive(false);
+
+    const loops = targetLoopsRef.current;
+    const intervalMs = autoRandomIntervalMsRef.current;
+
+    isLoopRecordingRef.current = true;
+    setIsLoopRecordingActive(true);
+    setRecordingState({
+      isRecording: true,
+      elapsedSeconds: 0,
+      isLoopMode: true,
+      currentLoop: 1,
+      totalLoops: loops,
+      loopIntervalMs: intervalMs,
+    });
+
+    const started = await recorder.startRecording();
+    if (!started) {
+      isLoopRecordingRef.current = false;
+      setIsLoopRecordingActive(false);
+      setRecordingState({ isRecording: false, elapsedSeconds: 0 });
+      return;
+    }
+
+    // Loop 1 starts immediately
+    randomizeRef.current();
+    const startTime = performance.now();
+
+    loopTimersRef.current.intervalId = setInterval(() => {
+      const elapsedMs = performance.now() - startTime;
+      setRecordingState((prev) => ({
+        ...prev,
+        isRecording: true,
+        elapsedSeconds: Math.floor(elapsedMs / 1000),
+        isLoopMode: true,
+        currentLoop: Math.min(
+          loops,
+          Math.floor(elapsedMs / intervalMs) + 1,
+        ),
+        totalLoops: loops,
+        loopIntervalMs: intervalMs,
+      }));
+    }, 100);
+
+    for (let k = 1; k < loops; k++) {
+      loopTimersRef.current.timeouts.push(
+        setTimeout(() => randomizeRef.current(), k * intervalMs),
+      );
+    }
+    loopTimersRef.current.timeouts.push(
+      setTimeout(() => {
+        void handleStopNLoopRecord();
+      }, loops * intervalMs),
+    );
+  }, [
+    clearLoopTimers,
+    handleStopNLoopRecord,
+    setIsAutoRandomActive,
+    setIsLoopRecordingActive,
+    setRecordingState,
+  ]);
+
+  const handleStartRecord = useCallback(async () => {
+    if (recorderRef.current && !isLoopRecordingRef.current) {
       await recorderRef.current.startRecording();
     }
   }, []);
 
   const handleStopRecord = useCallback(async () => {
+    if (isLoopRecordingRef.current) {
+      await handleStopNLoopRecord();
+      return;
+    }
     if (recorderRef.current) {
       await recorderRef.current.stopRecording();
     }
-  }, []);
+  }, [handleStopNLoopRecord]);
+
+  // Auto randomize on an interval
+  useEffect(() => {
+    if (!isAutoRandomActive) return;
+    const id = setInterval(
+      () => randomizeRef.current(),
+      autoRandomIntervalMs,
+    );
+    return () => clearInterval(id);
+  }, [isAutoRandomActive, autoRandomIntervalMs]);
 
   const handleExportJpg = useCallback(() => {
     if (p5InstanceRef.current && engineRef.current) {
@@ -356,6 +497,7 @@ const App: React.FC = () => {
         p5InstanceRef.current,
         engineRef.current,
         paramsRef.current,
+        randomTargetsRef.current,
       );
     }
   }, []);
@@ -371,7 +513,11 @@ const App: React.FC = () => {
   }, []);
 
   const handleExportJsonc = useCallback(() => {
-    exportJsoncFile(paramsRef.current);
+    exportJsoncFile(
+      paramsRef.current,
+      undefined,
+      randomTargetsRef.current,
+    );
   }, []);
 
   const handleImportJsonc = useCallback(
@@ -386,8 +532,14 @@ const App: React.FC = () => {
           const parsed = parseJsoncContent(raw);
           const merged: SwarmParameters = {
             ...paramsRef.current,
-            ...parsed,
+            ...parsed.params,
           };
+          if (parsed.randomTargets) {
+            setRandomTargets({
+              ...randomTargetsRef.current,
+              ...parsed.randomTargets,
+            });
+          }
           isRestoringHistoryRef.current = true;
           setParams(merged);
           paramsRef.current = merged;
@@ -406,7 +558,7 @@ const App: React.FC = () => {
       };
       reader.readAsText(file);
     },
-    [setParams, handleRestart, pushStateToHistory],
+    [setParams, setRandomTargets, handleRestart, pushStateToHistory],
   );
 
   useKeyboardShortcuts({
@@ -425,7 +577,20 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!p5ContainerRef.current) return;
 
+    // Offscreen buffers, used only while post effects or a transition are active
+    let sceneBuffer: p5.Graphics | null = null;
+    let prevBuffer: p5.Graphics | null = null;
+    let transitionStartMs = 0;
+    let isTransitioning = false;
+
     const sketch = (p: p5) => {
+      const ensureBuffers = () => {
+        if (!sceneBuffer)
+          sceneBuffer = p.createGraphics(p.width, p.height);
+        if (!prevBuffer) prevBuffer = p.createGraphics(p.width, p.height);
+        return { scene: sceneBuffer, prev: prevBuffer };
+      };
+
       p.setup = () => {
         const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
         if (p5ContainerRef.current) {
@@ -438,10 +603,16 @@ const App: React.FC = () => {
         recorderRef.current = new VideoRecorderManager(
           canvasEl,
           (recording, elapsedSec) => {
-            setRecordingState({
-              isRecording: recording,
-              elapsedSeconds: elapsedSec,
-            });
+            // Keep N-loop progress fields while recording
+            setRecordingState((prev) =>
+              recording
+                ? {
+                    ...prev,
+                    isRecording: true,
+                    elapsedSeconds: elapsedSec,
+                  }
+                : { isRecording: false, elapsedSeconds: 0 },
+            );
           },
         );
 
@@ -454,6 +625,9 @@ const App: React.FC = () => {
 
       p.windowResized = () => {
         p.resizeCanvas(p.windowWidth, p.windowHeight);
+        sceneBuffer?.resizeCanvas(p.windowWidth, p.windowHeight);
+        prevBuffer?.resizeCanvas(p.windowWidth, p.windowHeight);
+        isTransitioning = false;
         const canvasEl = p5ContainerRef.current?.querySelector("canvas");
         if (recorderRef.current && canvasEl) {
           recorderRef.current.setCanvas(canvasEl);
@@ -560,11 +734,89 @@ const App: React.FC = () => {
         // Step physics simulation
         engine.step(currentParams, currentFps);
 
-        // Render viewport with unified renderer
-        renderSwarmScene(p, engine, p.width, p.height, currentParams, {
+        const mainSurface = getSurface(p);
+
+        // Start a transition: snapshot the frame currently on screen
+        if (transitionRequestRef.current) {
+          transitionRequestRef.current = false;
+          if (
+            mainSurface &&
+            currentParams.transitionType !== "none" &&
+            currentParams.transitionDurationMs > 0
+          ) {
+            const prevSurface = getSurface(ensureBuffers().prev);
+            if (prevSurface) {
+              withRawContext(prevSurface.ctx, () => {
+                prevSurface.ctx.clearRect(
+                  0,
+                  0,
+                  prevSurface.width,
+                  prevSurface.height,
+                );
+                prevSurface.ctx.drawImage(mainSurface.canvas, 0, 0);
+              });
+              transitionStartMs = p.millis();
+              isTransitioning = true;
+            }
+          }
+        }
+
+        const progress = isTransitioning
+          ? (p.millis() - transitionStartMs) /
+            Math.max(1, currentParams.transitionDurationMs)
+          : 1;
+        if (progress >= 1) isTransitioning = false;
+
+        const sceneOptions = {
           drawDebug: true,
+          drawHud: false,
           zoomLevel: zoom,
           panOffset: pan,
+          fps: currentFps,
+        };
+
+        const sceneSurface =
+          mainSurface &&
+          (isTransitioning || hasActivePostEffects(currentParams))
+            ? getSurface(ensureBuffers().scene)
+            : null;
+
+        if (mainSurface && sceneSurface && sceneBuffer && prevBuffer) {
+          // Buffered path: scene → effects → transition composite
+          renderSwarmScene(
+            sceneBuffer,
+            engine,
+            p.width,
+            p.height,
+            currentParams,
+            sceneOptions,
+          );
+          applyPostEffects(sceneBuffer, currentParams, p.pixelDensity());
+          const prevSurface = getSurface(prevBuffer);
+          renderTransition(
+            mainSurface,
+            prevSurface?.canvas ?? sceneSurface.canvas,
+            sceneSurface.canvas,
+            isTransitioning ? progress : 1,
+            currentParams.transitionType,
+            currentParams.backgroundColor,
+          );
+        } else {
+          // Direct path (no effects, no transition)
+          renderSwarmScene(
+            p,
+            engine,
+            p.width,
+            p.height,
+            currentParams,
+            sceneOptions,
+          );
+        }
+
+        // Screen-space HUD is drawn last so effects do not touch it
+        renderSwarmHud(p, engine, p.width, p.height, currentParams, {
+          drawDebug: true,
+          zoomLevel: zoom,
           fps: currentFps,
         });
       };
@@ -575,6 +827,8 @@ const App: React.FC = () => {
 
     return () => {
       instance.remove();
+      sceneBuffer = null;
+      prevBuffer = null;
       p5InstanceRef.current = null;
       engineRef.current = null;
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
@@ -590,6 +844,10 @@ const App: React.FC = () => {
         onRestart={handleRestart}
         onRandomizeAll={handleRandomizeAll}
         onRandomizePalette={handleRandomizePalette}
+        onShufflePaletteColors={handleShufflePaletteColors}
+        onGenerateGradientTheme={handleGenerateGradientTheme}
+        onStartNLoopRecord={handleStartNLoopRecord}
+        onStopNLoopRecord={handleStopNLoopRecord}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExportJpg={handleExportJpg}

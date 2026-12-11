@@ -285,6 +285,7 @@ export function renderSwarmScene(
     zoomLevel?: number;
     panOffset?: { x: number; y: number };
     fps?: number;
+    drawHud?: boolean;
   },
 ): void {
   target.background(params.backgroundColor);
@@ -336,7 +337,37 @@ export function renderSwarmScene(
 
   target.pop();
 
-  if (shouldDrawDebug && params.debugMode) {
+  if (options?.drawHud ?? true) {
+    renderSwarmHud(
+      target,
+      engine,
+      viewportWidth,
+      viewportHeight,
+      params,
+      options,
+    );
+  }
+}
+
+/**
+ * Draw screen-space overlays (debug HUD and zoom indicator) on top of the scene.
+ * Kept separate so post effects and transitions are not applied to them.
+ */
+export function renderSwarmHud(
+  target: RenderTarget,
+  engine: SwarmEngine,
+  viewportWidth: number,
+  viewportHeight: number,
+  params: SwarmParameters,
+  options?: {
+    drawDebug?: boolean;
+    zoomLevel?: number;
+    fps?: number;
+  },
+): void {
+  const drawDebug = options?.drawDebug ?? false;
+
+  if (drawDebug && params.debugMode) {
     drawDebugHud(
       target,
       viewportWidth,
@@ -350,7 +381,7 @@ export function renderSwarmScene(
 
   // Draw Zoom HUD if zoomed
   if (
-    shouldDrawDebug &&
+    drawDebug &&
     options?.zoomLevel &&
     Math.abs(options.zoomLevel - 1.0) > 0.01
   ) {

@@ -19,6 +19,17 @@ export type TargetRule =
 
 export type InteractionMode = "attract" | "repel";
 
+export type TransitionType =
+  | "none"
+  | "fade"
+  | "slide"
+  | "zoom"
+  | "wipe"
+  | "swipeHorizontal"
+  | "swipeVertical"
+  | "cubeHorizontal"
+  | "cubeVertical";
+
 export interface ColorPalette {
   title: string;
   colors: string[];
@@ -74,8 +85,65 @@ export interface SwarmParameters {
   shadowOffsetY: number;
   shadowOpacity: number;
 
+  // Transition (played when the simulation is reset)
+  transitionType: TransitionType;
+  transitionDurationMs: number;
+
+  // Post Effects (size-like values are in screen CSS px)
+  showGrain: boolean;
+  grainIntensity: number;
+  showVignette: boolean;
+  vignetteIntensity: number;
+  vignetteRadius: number;
+  showPeripheralBlur: boolean;
+  peripheralBlurAmount: number;
+  peripheralBlurRadius: number;
+  showHalftone: boolean;
+  halftoneSize: number;
+  halftoneAngle: number;
+  showDithering: boolean;
+  ditheringScale: number;
+  ditheringLevels: number;
+  showCmyk: boolean;
+  cmykOffsetFactor: number;
+  cmykIntensity: number;
+  showRiso: boolean;
+  risoOffsetPx: number;
+  risoIntensity: number;
+  showInkBleed: boolean;
+  inkBleedAmount: number;
+  inkBleedRoughness: number;
+  showPaperTexture: boolean;
+  paperRoughness: number;
+  paperColorDensity: number;
+
   // Export
   exportScaleMultiplier: number;
+}
+
+/** Which parameter groups the randomizer is allowed to change. */
+export interface RandomTargets {
+  agentCount: boolean;
+  motion: boolean;
+  agentShape: boolean;
+  armPattern: boolean;
+  targetRule: boolean;
+  stiffness: boolean;
+  compoundOnAlign: boolean;
+  population: boolean;
+  palette: boolean;
+  paletteShuffle: boolean;
+  colorMode: boolean;
+  transitionType: boolean;
+  grain: boolean;
+  vignette: boolean;
+  peripheralBlur: boolean;
+  halftone: boolean;
+  dithering: boolean;
+  cmyk: boolean;
+  riso: boolean;
+  inkBleed: boolean;
+  paperTexture: boolean;
 }
 
 export interface RenderPart {
