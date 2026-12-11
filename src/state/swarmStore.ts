@@ -1,6 +1,9 @@
 import { type PrimitiveAtom, atom } from "jotai";
-import { DEFAULT_SWARM_PARAMETERS } from "../constants/palettes";
-import type { SwarmParameters } from "../types/swarm";
+import {
+  DEFAULT_RANDOM_TARGETS,
+  DEFAULT_SWARM_PARAMETERS,
+} from "../constants/palettes";
+import type { RandomTargets, SwarmParameters } from "../types/swarm";
 
 interface RecordingState {
   isRecording: boolean;
@@ -24,3 +27,10 @@ export const recordingStateAtom: PrimitiveAtom<RecordingState> =
     isRecording: false,
     elapsedSeconds: 0,
   });
+
+// Randomizer
+export const randomTargetsAtom: PrimitiveAtom<RandomTargets> = atom(
+  DEFAULT_RANDOM_TARGETS,
+);
+export const isRandomTargetsDrawerOpenAtom: PrimitiveAtom<boolean> =
+  atom(false);

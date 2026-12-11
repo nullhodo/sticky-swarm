@@ -32,15 +32,13 @@ import {
   historyPointerAtom,
   historyStackAtom,
   isPanelOpenAtom,
+  randomTargetsAtom,
   recordingStateAtom,
   swarmParamsAtom,
 } from "./state/swarmStore";
-import type {
-  ArmPattern,
-  SwarmParameters,
-  TargetRule,
-} from "./types/swarm";
+import type { SwarmParameters } from "./types/swarm";
 import { generateGradientTheme, shuffled } from "./utils/colorUtils";
+import { buildRandomizedParameters } from "./utils/randomizerUtils";
 
 // Initialize p5 SVG plugin
 p5Svg(p5);
@@ -56,6 +54,7 @@ const App: React.FC = () => {
   const [, setIsPanelOpen] = useAtom(isPanelOpenAtom);
   const [historyStack, setHistoryStack] = useAtom(historyStackAtom);
   const [historyPointer, setHistoryPointer] = useAtom(historyPointerAtom);
+  const [randomTargets] = useAtom(randomTargetsAtom);
 
   const p5ContainerRef = useRef<HTMLDivElement>(null);
   const p5InstanceRef = useRef<p5 | null>(null);
@@ -65,6 +64,7 @@ const App: React.FC = () => {
   const paramsRef = useRef<SwarmParameters>(params);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRestoringHistoryRef = useRef(false);
+  const randomTargetsRef = useRef(randomTargets);
   // Set when the simulation is reset; the draw loop then starts a transition
   const transitionRequestRef = useRef(false);
 
@@ -92,6 +92,10 @@ const App: React.FC = () => {
   useEffect(() => {
     paramsRef.current = params;
   }, [params]);
+
+  useEffect(() => {
+    randomTargetsRef.current = randomTargets;
+  }, [randomTargets]);
 
   // Push new state to history stack
   const pushStateToHistory = useCallback(
@@ -198,71 +202,19 @@ const App: React.FC = () => {
   );
 
   const handleRandomizeAll = useCallback(() => {
-    const armPatterns: ArmPattern[] = [
-      "one_right",
-      "left_right",
-      "right_top",
-      "right_two",
-      "three_120",
-      "four_90",
-      "six_60",
-      "two_random_cardinal",
-    ];
-    const targetRules: TargetRule[] = [
-      "any",
-      "body_body",
-      "arm_arm",
-      "arm_tip_any_angle",
-      "arm_body",
-    ];
-
-    const randomPaletteIdx = Math.floor(
-      Math.random() * PREDEFINED_PALETTES.length,
-    );
-    const selectedPalette = PREDEFINED_PALETTES[randomPaletteIdx];
-    const randomBg =
-      selectedPalette.colors[
-        Math.floor(Math.random() * selectedPalette.colors.length)
-      ];
-
-    const availableColors = selectedPalette.colors.filter(
-      (c) => c.toUpperCase() !== randomBg.toUpperCase(),
+    const { nextParams, needsRestart } = buildRandomizedParameters(
+      paramsRef.current,
+      randomTargetsRef.current,
     );
 
-    const randomized: SwarmParameters = {
-      ...paramsRef.current,
-      agentCount: Math.floor(20 + Math.random() * 100),
-      movementSpeed: Number.parseFloat(
-        (0.5 + Math.random() * 2.5).toFixed(1),
-      ),
-      rotationSpeed: Number.parseFloat((Math.random() * 2.0).toFixed(1)),
-      baseRadius: Math.floor(10 + Math.random() * 25),
-      armLength: Math.floor(15 + Math.random() * 40),
-      armThickness: Math.floor(3 + Math.random() * 10),
-      armPattern:
-        armPatterns[Math.floor(Math.random() * armPatterns.length)],
-      targetRule:
-        targetRules[Math.floor(Math.random() * targetRules.length)],
-      stiffness: Number.parseFloat(
-        (0.05 + Math.random() * 0.45).toFixed(2),
-      ),
-      compoundOnAlign: Math.random() > 0.3,
-      paletteIndex: randomPaletteIdx,
-      backgroundColor: randomBg,
-      availableObjectColors:
-        availableColors.length > 0
-          ? availableColors
-          : ["#FFFFFF", "#000000"],
-      uniformColor: Math.random() > 0.5,
-      darkerArmColor: Math.random() > 0.5,
-      spawnNewAgents: Math.random() > 0.5,
-      maintainPopulation: Math.random() > 0.5,
-    };
-
-    setParams(randomized);
-    paramsRef.current = randomized;
-    handleRestart();
-    pushStateToHistory(randomized);
+    setParams(nextParams);
+    paramsRef.current = nextParams;
+    if (needsRestart) {
+      handleRestart();
+    } else if (engineRef.current) {
+      engineRef.current.currentParams = nextParams;
+    }
+    pushStateToHistory(nextParams);
   }, [setParams, handleRestart, pushStateToHistory]);
 
   const handleRandomizePalette = useCallback(() => {

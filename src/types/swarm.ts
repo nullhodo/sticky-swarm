@@ -121,6 +121,31 @@ export interface SwarmParameters {
   exportScaleMultiplier: number;
 }
 
+/** Which parameter groups the randomizer is allowed to change. */
+export interface RandomTargets {
+  agentCount: boolean;
+  motion: boolean;
+  agentShape: boolean;
+  armPattern: boolean;
+  targetRule: boolean;
+  stiffness: boolean;
+  compoundOnAlign: boolean;
+  population: boolean;
+  palette: boolean;
+  paletteShuffle: boolean;
+  colorMode: boolean;
+  transitionType: boolean;
+  grain: boolean;
+  vignette: boolean;
+  peripheralBlur: boolean;
+  halftone: boolean;
+  dithering: boolean;
+  cmyk: boolean;
+  riso: boolean;
+  inkBleed: boolean;
+  paperTexture: boolean;
+}
+
 export interface RenderPart {
   type: "circle" | "rect";
   localX: number;

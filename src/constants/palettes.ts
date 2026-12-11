@@ -1,4 +1,8 @@
-import type { ColorPalette, SwarmParameters } from "../types/swarm";
+import type {
+  ColorPalette,
+  RandomTargets,
+  SwarmParameters,
+} from "../types/swarm";
 
 export const PREDEFINED_PALETTES: ColorPalette[] = [
   {
@@ -133,6 +137,30 @@ export const DEFAULT_SWARM_PARAMETERS: SwarmParameters = {
   paperColorDensity: 0.15,
 
   exportScaleMultiplier: 2,
+};
+
+export const DEFAULT_RANDOM_TARGETS: RandomTargets = {
+  agentCount: true,
+  motion: true,
+  agentShape: true,
+  armPattern: true,
+  targetRule: true,
+  stiffness: true,
+  compoundOnAlign: true,
+  population: true,
+  palette: true,
+  paletteShuffle: true,
+  colorMode: true,
+  transitionType: false,
+  grain: false,
+  vignette: false,
+  peripheralBlur: false,
+  halftone: false,
+  dithering: false,
+  cmyk: false,
+  riso: false,
+  inkBleed: false,
+  paperTexture: false,
 };
 
 export const PARAMETER_COMMENTS_MAP: Record<string, string> = {
