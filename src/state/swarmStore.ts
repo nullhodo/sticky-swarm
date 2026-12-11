@@ -34,3 +34,7 @@ export const randomTargetsAtom: PrimitiveAtom<RandomTargets> = atom(
 );
 export const isRandomTargetsDrawerOpenAtom: PrimitiveAtom<boolean> =
   atom(false);
+
+// Auto randomize
+export const autoRandomIntervalMsAtom: PrimitiveAtom<number> = atom(5000);
+export const isAutoRandomActiveAtom: PrimitiveAtom<boolean> = atom(false);

@@ -2,10 +2,14 @@ import { useAtom } from "jotai";
 import { ShuffleIcon, SlidersHorizontalIcon } from "lucide-react";
 import type React from "react";
 import {
+  autoRandomIntervalMsAtom,
+  isAutoRandomActiveAtom,
   isRandomTargetsDrawerOpenAtom,
   randomTargetsAtom,
 } from "../../state/swarmStore";
 import { AccordionSection } from "../ui/AccordionSection";
+import { CheckboxField } from "../ui/CheckboxField";
+import { SliderField } from "../ui/SliderField";
 
 interface RandomizeSectionProps {
   isOpen: boolean;
@@ -20,6 +24,10 @@ export const RandomizeSection: React.FC<RandomizeSectionProps> = ({
   const [isDrawerOpen, setIsDrawerOpen] = useAtom(
     isRandomTargetsDrawerOpenAtom,
   );
+  const [isAutoRandomActive, setIsAutoRandomActive] = useAtom(
+    isAutoRandomActiveAtom,
+  );
+  const [intervalMs, setIntervalMs] = useAtom(autoRandomIntervalMsAtom);
 
   const values = Object.values(randomTargets);
   const enabledCount = values.filter(Boolean).length;
@@ -50,6 +58,25 @@ export const RandomizeSection: React.FC<RandomizeSectionProps> = ({
           {enabledCount} / {values.length}
         </span>
       </button>
+
+      <div className="space-y-2 pt-1 border-t border-gray-100">
+        <CheckboxField
+          label="自動ランダム更新"
+          checked={isAutoRandomActive}
+          onChange={setIsAutoRandomActive}
+          description="指定した間隔でランダム実行を繰り返す"
+        />
+        <SliderField
+          label="更新間隔"
+          value={intervalMs}
+          displayValue={`${(intervalMs / 1000).toFixed(1)}s`}
+          min={500}
+          max={30000}
+          step={500}
+          onChange={(v) => setIntervalMs(Math.round(v))}
+          description="自動ランダム更新の間隔"
+        />
+      </div>
     </AccordionSection>
   );
 };

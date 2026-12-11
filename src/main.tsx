@@ -29,8 +29,10 @@ import { renderSwarmHud, renderSwarmScene } from "./core/swarmRenderer";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import "./index.css";
 import {
+  autoRandomIntervalMsAtom,
   historyPointerAtom,
   historyStackAtom,
+  isAutoRandomActiveAtom,
   isPanelOpenAtom,
   randomTargetsAtom,
   recordingStateAtom,
@@ -55,6 +57,8 @@ const App: React.FC = () => {
   const [historyStack, setHistoryStack] = useAtom(historyStackAtom);
   const [historyPointer, setHistoryPointer] = useAtom(historyPointerAtom);
   const [randomTargets] = useAtom(randomTargetsAtom);
+  const [isAutoRandomActive] = useAtom(isAutoRandomActiveAtom);
+  const [autoRandomIntervalMs] = useAtom(autoRandomIntervalMsAtom);
 
   const p5ContainerRef = useRef<HTMLDivElement>(null);
   const p5InstanceRef = useRef<p5 | null>(null);
@@ -217,6 +221,12 @@ const App: React.FC = () => {
     pushStateToHistory(nextParams);
   }, [setParams, handleRestart, pushStateToHistory]);
 
+  // Latest randomizer for the auto-random timer
+  const randomizeRef = useRef(handleRandomizeAll);
+  useEffect(() => {
+    randomizeRef.current = handleRandomizeAll;
+  }, [handleRandomizeAll]);
+
   const handleRandomizePalette = useCallback(() => {
     const randomPaletteIdx = Math.floor(
       Math.random() * PREDEFINED_PALETTES.length,
@@ -351,6 +361,16 @@ const App: React.FC = () => {
       await recorderRef.current.stopRecording();
     }
   }, []);
+
+  // Auto randomize on an interval
+  useEffect(() => {
+    if (!isAutoRandomActive) return;
+    const id = setInterval(
+      () => randomizeRef.current(),
+      autoRandomIntervalMs,
+    );
+    return () => clearInterval(id);
+  }, [isAutoRandomActive, autoRandomIntervalMs]);
 
   const handleExportJpg = useCallback(() => {
     if (p5InstanceRef.current && engineRef.current) {
