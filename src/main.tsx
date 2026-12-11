@@ -82,6 +82,8 @@ const App: React.FC = () => {
   const transitionRequestRef = useRef(false);
   // Outgoing simulation, kept stepping while the transition fades it out
   const prevEngineRef = useRef<SwarmEngine | null>(null);
+  // Set while a reset must swap scenes instantly (start of a loop recording)
+  const skipTransitionRef = useRef(false);
 
   // N-loop recording timers
   const isLoopRecordingRef = useRef(false);
@@ -145,6 +147,7 @@ const App: React.FC = () => {
     if (!current) return;
     const params = paramsRef.current;
     const wantsTransition =
+      !skipTransitionRef.current &&
       params.transitionType !== "none" &&
       params.transitionDurationMs > 0;
 
@@ -433,6 +436,12 @@ const App: React.FC = () => {
       loopIntervalMs: intervalMs,
     });
 
+    // Loop 1 is set up before the first captured frame, without a transition,
+    // so the video opens on a complete loop rather than on a fade
+    skipTransitionRef.current = true;
+    randomizeRef.current();
+    skipTransitionRef.current = false;
+
     const started = await recorder.startRecording();
     if (!started) {
       isLoopRecordingRef.current = false;
@@ -441,8 +450,6 @@ const App: React.FC = () => {
       return;
     }
 
-    // Loop 1 starts immediately
-    randomizeRef.current();
     const startTime = performance.now();
 
     loopTimersRef.current.intervalId = setInterval(() => {
