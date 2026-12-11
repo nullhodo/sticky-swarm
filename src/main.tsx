@@ -56,7 +56,7 @@ const App: React.FC = () => {
   const [, setIsPanelOpen] = useAtom(isPanelOpenAtom);
   const [historyStack, setHistoryStack] = useAtom(historyStackAtom);
   const [historyPointer, setHistoryPointer] = useAtom(historyPointerAtom);
-  const [randomTargets] = useAtom(randomTargetsAtom);
+  const [randomTargets, setRandomTargets] = useAtom(randomTargetsAtom);
   const [isAutoRandomActive] = useAtom(isAutoRandomActiveAtom);
   const [autoRandomIntervalMs] = useAtom(autoRandomIntervalMsAtom);
 
@@ -378,6 +378,7 @@ const App: React.FC = () => {
         p5InstanceRef.current,
         engineRef.current,
         paramsRef.current,
+        randomTargetsRef.current,
       );
     }
   }, []);
@@ -393,7 +394,11 @@ const App: React.FC = () => {
   }, []);
 
   const handleExportJsonc = useCallback(() => {
-    exportJsoncFile(paramsRef.current);
+    exportJsoncFile(
+      paramsRef.current,
+      undefined,
+      randomTargetsRef.current,
+    );
   }, []);
 
   const handleImportJsonc = useCallback(
@@ -408,8 +413,14 @@ const App: React.FC = () => {
           const parsed = parseJsoncContent(raw);
           const merged: SwarmParameters = {
             ...paramsRef.current,
-            ...parsed,
+            ...parsed.params,
           };
+          if (parsed.randomTargets) {
+            setRandomTargets({
+              ...randomTargetsRef.current,
+              ...parsed.randomTargets,
+            });
+          }
           isRestoringHistoryRef.current = true;
           setParams(merged);
           paramsRef.current = merged;
@@ -428,7 +439,7 @@ const App: React.FC = () => {
       };
       reader.readAsText(file);
     },
-    [setParams, handleRestart, pushStateToHistory],
+    [setParams, setRandomTargets, handleRestart, pushStateToHistory],
   );
 
   useKeyboardShortcuts({

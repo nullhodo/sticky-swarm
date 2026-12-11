@@ -234,4 +234,6 @@ export const PARAMETER_COMMENTS_MAP: Record<string, string> = {
   paperRoughness: "紙の繊維の荒さ",
   paperColorDensity: "紙の陰影の濃さ",
   exportScaleMultiplier: "画像書き出し時の解像度倍率",
+  randomTargets:
+    "ランダム化の対象 (true のグループだけがランダム実行で変化する)",
 };
