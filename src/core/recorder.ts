@@ -184,8 +184,11 @@ export class VideoRecorderManager {
 
         const keyFrame = this.frameCounter % 60 === 0;
 
+        // mp4-muxer rejects chunks without a numeric duration, and a canvas
+        // VideoFrame carries none unless it is given here.
         const videoFrame = new VideoFrame(this.canvasElement, {
           timestamp: frameTimestampMicroseconds,
+          duration: Math.round(1_000_000 / 60),
         });
 
         this.videoEncoder.encode(videoFrame, { keyFrame });
