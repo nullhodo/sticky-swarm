@@ -41,6 +41,8 @@ interface Props {
   onRandomizePalette: () => void;
   onShufflePaletteColors: () => void;
   onGenerateGradientTheme: (baseHex: string) => void;
+  onStartNLoopRecord: () => void;
+  onStopNLoopRecord: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onExportJpg: () => void;
@@ -62,6 +64,8 @@ export const ControlPanel: React.FC<Props> = ({
   onRandomizePalette,
   onShufflePaletteColors,
   onGenerateGradientTheme,
+  onStartNLoopRecord,
+  onStopNLoopRecord,
   onUndo,
   onRedo,
   onExportJpg,
@@ -316,6 +320,8 @@ export const ControlPanel: React.FC<Props> = ({
                   isRecording={recordingState.isRecording}
                   onExportJsonc={onExportJsonc}
                   onTriggerImport={() => fileInputRef.current?.click()}
+                  onStartNLoopRecord={onStartNLoopRecord}
+                  onStopNLoopRecord={onStopNLoopRecord}
                 />
               </div>
 

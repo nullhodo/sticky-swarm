@@ -5,9 +5,13 @@ import {
 } from "../constants/palettes";
 import type { RandomTargets, SwarmParameters } from "../types/swarm";
 
-interface RecordingState {
+export interface RecordingState {
   isRecording: boolean;
   elapsedSeconds: number;
+  isLoopMode?: boolean;
+  currentLoop?: number;
+  totalLoops?: number;
+  loopIntervalMs?: number;
 }
 
 export const swarmParamsAtom: PrimitiveAtom<SwarmParameters> = atom(
@@ -38,3 +42,8 @@ export const isRandomTargetsDrawerOpenAtom: PrimitiveAtom<boolean> =
 // Auto randomize
 export const autoRandomIntervalMsAtom: PrimitiveAtom<number> = atom(5000);
 export const isAutoRandomActiveAtom: PrimitiveAtom<boolean> = atom(false);
+
+// N-loop recording
+export const targetLoopsCountAtom: PrimitiveAtom<number> = atom(5);
+export const isLoopRecordingActiveAtom: PrimitiveAtom<boolean> =
+  atom(false);

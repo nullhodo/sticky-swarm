@@ -33,13 +33,16 @@ import {
   historyPointerAtom,
   historyStackAtom,
   isAutoRandomActiveAtom,
+  isLoopRecordingActiveAtom,
   isPanelOpenAtom,
   randomTargetsAtom,
   recordingStateAtom,
   swarmParamsAtom,
+  targetLoopsCountAtom,
 } from "./state/swarmStore";
 import type { SwarmParameters } from "./types/swarm";
 import { generateGradientTheme, shuffled } from "./utils/colorUtils";
+import { getFormattedDate } from "./utils/date";
 import { buildRandomizedParameters } from "./utils/randomizerUtils";
 
 // Initialize p5 SVG plugin
@@ -57,8 +60,12 @@ const App: React.FC = () => {
   const [historyStack, setHistoryStack] = useAtom(historyStackAtom);
   const [historyPointer, setHistoryPointer] = useAtom(historyPointerAtom);
   const [randomTargets, setRandomTargets] = useAtom(randomTargetsAtom);
-  const [isAutoRandomActive] = useAtom(isAutoRandomActiveAtom);
+  const [isAutoRandomActive, setIsAutoRandomActive] = useAtom(
+    isAutoRandomActiveAtom,
+  );
   const [autoRandomIntervalMs] = useAtom(autoRandomIntervalMsAtom);
+  const [, setIsLoopRecordingActive] = useAtom(isLoopRecordingActiveAtom);
+  const [targetLoops] = useAtom(targetLoopsCountAtom);
 
   const p5ContainerRef = useRef<HTMLDivElement>(null);
   const p5InstanceRef = useRef<p5 | null>(null);
@@ -69,8 +76,17 @@ const App: React.FC = () => {
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRestoringHistoryRef = useRef(false);
   const randomTargetsRef = useRef(randomTargets);
+  const autoRandomIntervalMsRef = useRef(autoRandomIntervalMs);
+  const targetLoopsRef = useRef(targetLoops);
   // Set when the simulation is reset; the draw loop then starts a transition
   const transitionRequestRef = useRef(false);
+
+  // N-loop recording timers
+  const isLoopRecordingRef = useRef(false);
+  const loopTimersRef = useRef<{
+    timeouts: ReturnType<typeof setTimeout>[];
+    intervalId?: ReturnType<typeof setInterval>;
+  }>({ timeouts: [] });
 
   // Viewport Zoom & Pan State
   const zoomLevelRef = useRef(1.0);
@@ -100,6 +116,14 @@ const App: React.FC = () => {
   useEffect(() => {
     randomTargetsRef.current = randomTargets;
   }, [randomTargets]);
+
+  useEffect(() => {
+    autoRandomIntervalMsRef.current = autoRandomIntervalMs;
+  }, [autoRandomIntervalMs]);
+
+  useEffect(() => {
+    targetLoopsRef.current = targetLoops;
+  }, [targetLoops]);
 
   // Push new state to history stack
   const pushStateToHistory = useCallback(
@@ -221,7 +245,7 @@ const App: React.FC = () => {
     pushStateToHistory(nextParams);
   }, [setParams, handleRestart, pushStateToHistory]);
 
-  // Latest randomizer for the auto-random timer
+  // Latest randomizer for timers (auto random / N-loop recording)
   const randomizeRef = useRef(handleRandomizeAll);
   useEffect(() => {
     randomizeRef.current = handleRandomizeAll;
@@ -350,17 +374,112 @@ const App: React.FC = () => {
     handleRestart,
   ]);
 
-  const handleStartRecord = useCallback(async () => {
+  const clearLoopTimers = useCallback(() => {
+    for (const t of loopTimersRef.current.timeouts) clearTimeout(t);
+    loopTimersRef.current.timeouts = [];
+    if (loopTimersRef.current.intervalId) {
+      clearInterval(loopTimersRef.current.intervalId);
+      loopTimersRef.current.intervalId = undefined;
+    }
+  }, []);
+
+  useEffect(() => clearLoopTimers, [clearLoopTimers]);
+
+  const handleStopNLoopRecord = useCallback(async () => {
+    if (!isLoopRecordingRef.current) return;
+    isLoopRecordingRef.current = false;
+    clearLoopTimers();
+    setIsLoopRecordingActive(false);
     if (recorderRef.current) {
+      const base = `sticky-swarm_${getFormattedDate()}_nloop_${targetLoopsRef.current}x${autoRandomIntervalMsRef.current}ms`;
+      await recorderRef.current.stopRecording(`${base}.mp4`);
+      exportJsoncFile(paramsRef.current, base, randomTargetsRef.current);
+    }
+  }, [clearLoopTimers, setIsLoopRecordingActive]);
+
+  /** Record N randomize cycles (one every auto-random interval) into one MP4. */
+  const handleStartNLoopRecord = useCallback(async () => {
+    const recorder = recorderRef.current;
+    if (!recorder || isLoopRecordingRef.current) return;
+
+    clearLoopTimers();
+    setIsAutoRandomActive(false);
+
+    const loops = targetLoopsRef.current;
+    const intervalMs = autoRandomIntervalMsRef.current;
+
+    isLoopRecordingRef.current = true;
+    setIsLoopRecordingActive(true);
+    setRecordingState({
+      isRecording: true,
+      elapsedSeconds: 0,
+      isLoopMode: true,
+      currentLoop: 1,
+      totalLoops: loops,
+      loopIntervalMs: intervalMs,
+    });
+
+    const started = await recorder.startRecording();
+    if (!started) {
+      isLoopRecordingRef.current = false;
+      setIsLoopRecordingActive(false);
+      setRecordingState({ isRecording: false, elapsedSeconds: 0 });
+      return;
+    }
+
+    // Loop 1 starts immediately
+    randomizeRef.current();
+    const startTime = performance.now();
+
+    loopTimersRef.current.intervalId = setInterval(() => {
+      const elapsedMs = performance.now() - startTime;
+      setRecordingState((prev) => ({
+        ...prev,
+        isRecording: true,
+        elapsedSeconds: Math.floor(elapsedMs / 1000),
+        isLoopMode: true,
+        currentLoop: Math.min(
+          loops,
+          Math.floor(elapsedMs / intervalMs) + 1,
+        ),
+        totalLoops: loops,
+        loopIntervalMs: intervalMs,
+      }));
+    }, 100);
+
+    for (let k = 1; k < loops; k++) {
+      loopTimersRef.current.timeouts.push(
+        setTimeout(() => randomizeRef.current(), k * intervalMs),
+      );
+    }
+    loopTimersRef.current.timeouts.push(
+      setTimeout(() => {
+        void handleStopNLoopRecord();
+      }, loops * intervalMs),
+    );
+  }, [
+    clearLoopTimers,
+    handleStopNLoopRecord,
+    setIsAutoRandomActive,
+    setIsLoopRecordingActive,
+    setRecordingState,
+  ]);
+
+  const handleStartRecord = useCallback(async () => {
+    if (recorderRef.current && !isLoopRecordingRef.current) {
       await recorderRef.current.startRecording();
     }
   }, []);
 
   const handleStopRecord = useCallback(async () => {
+    if (isLoopRecordingRef.current) {
+      await handleStopNLoopRecord();
+      return;
+    }
     if (recorderRef.current) {
       await recorderRef.current.stopRecording();
     }
-  }, []);
+  }, [handleStopNLoopRecord]);
 
   // Auto randomize on an interval
   useEffect(() => {
@@ -484,10 +603,16 @@ const App: React.FC = () => {
         recorderRef.current = new VideoRecorderManager(
           canvasEl,
           (recording, elapsedSec) => {
-            setRecordingState({
-              isRecording: recording,
-              elapsedSeconds: elapsedSec,
-            });
+            // Keep N-loop progress fields while recording
+            setRecordingState((prev) =>
+              recording
+                ? {
+                    ...prev,
+                    isRecording: true,
+                    elapsedSeconds: elapsedSec,
+                  }
+                : { isRecording: false, elapsedSeconds: 0 },
+            );
           },
         );
 
@@ -721,6 +846,8 @@ const App: React.FC = () => {
         onRandomizePalette={handleRandomizePalette}
         onShufflePaletteColors={handleShufflePaletteColors}
         onGenerateGradientTheme={handleGenerateGradientTheme}
+        onStartNLoopRecord={handleStartNLoopRecord}
+        onStopNLoopRecord={handleStopNLoopRecord}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExportJpg={handleExportJpg}

@@ -4,6 +4,7 @@ import type React from "react";
 import {
   autoRandomIntervalMsAtom,
   isAutoRandomActiveAtom,
+  isLoopRecordingActiveAtom,
   isRandomTargetsDrawerOpenAtom,
   randomTargetsAtom,
 } from "../../state/swarmStore";
@@ -28,6 +29,7 @@ export const RandomizeSection: React.FC<RandomizeSectionProps> = ({
     isAutoRandomActiveAtom,
   );
   const [intervalMs, setIntervalMs] = useAtom(autoRandomIntervalMsAtom);
+  const [isLoopRecordingActive] = useAtom(isLoopRecordingActiveAtom);
 
   const values = Object.values(randomTargets);
   const enabledCount = values.filter(Boolean).length;
@@ -63,8 +65,14 @@ export const RandomizeSection: React.FC<RandomizeSectionProps> = ({
         <CheckboxField
           label="自動ランダム更新"
           checked={isAutoRandomActive}
-          onChange={setIsAutoRandomActive}
-          description="指定した間隔でランダム実行を繰り返す"
+          onChange={(checked) => {
+            if (!isLoopRecordingActive) setIsAutoRandomActive(checked);
+          }}
+          description={
+            isLoopRecordingActive
+              ? "Nループ録画中は使えません"
+              : "指定した間隔でランダム実行を繰り返す"
+          }
         />
         <SliderField
           label="更新間隔"
@@ -74,7 +82,7 @@ export const RandomizeSection: React.FC<RandomizeSectionProps> = ({
           max={30000}
           step={500}
           onChange={(v) => setIntervalMs(Math.round(v))}
-          description="自動ランダム更新の間隔"
+          description="自動ランダム更新と Nループ録画の1ループの長さ"
         />
       </div>
     </AccordionSection>
