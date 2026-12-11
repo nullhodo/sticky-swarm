@@ -4,7 +4,7 @@ import { PREDEFINED_PALETTES } from "../../constants/palettes";
 import type { SwarmParameters } from "../../types/swarm";
 import { AccordionSection } from "../ui/AccordionSection";
 import { CheckboxField } from "../ui/CheckboxField";
-import { SelectField } from "../ui/SelectField";
+import { PaletteDropdown } from "../ui/PaletteDropdown";
 import { SliderField } from "../ui/SliderField";
 
 interface ColorSectionProps {
@@ -25,11 +25,6 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
   onParamChange,
   onRandomizePalette,
 }) => {
-  const paletteOptions = PREDEFINED_PALETTES.map((pal, idx) => ({
-    label: pal.title,
-    value: idx,
-  }));
-
   const currentPalette =
     PREDEFINED_PALETTES[params.paletteIndex] || PREDEFINED_PALETTES[0];
 
@@ -52,12 +47,11 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
       onToggle={onToggle}
     >
       <div>
-        <SelectField
+        <PaletteDropdown
           label="カラーパレット"
-          value={params.paletteIndex}
-          options={paletteOptions}
-          onChange={(val) => {
-            const nextIdx = Number.parseInt(val, 10);
+          palettes={PREDEFINED_PALETTES}
+          selectedIndex={params.paletteIndex}
+          onSelect={(nextIdx) => {
             onParamChange("paletteIndex", nextIdx);
             const nextPal = PREDEFINED_PALETTES[nextIdx];
             if (nextPal && nextPal.colors.length > 0) {

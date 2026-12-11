@@ -15,3 +15,10 @@ export function parseHexColor(hex?: string): Rgb | null {
   if (Number.isNaN(num)) return null;
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
+
+/** CSS linear-gradient through the given colors (a flat color when only one). */
+export function buildCssGradient(colors: string[], angle = 90): string {
+  if (colors.length === 0) return "transparent";
+  if (colors.length === 1) return colors[0];
+  return `linear-gradient(${angle}deg, ${colors.join(", ")})`;
+}
