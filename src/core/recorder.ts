@@ -15,6 +15,7 @@ export class VideoRecorderManager {
   private videoEncoder: VideoEncoder | null = null;
   private frameCounter = 0;
   private encodedChunkCount = 0;
+  private keyFrameInterval = 60;
   private pendingDurations = new Map<number, number>();
 
   // Fallback MediaRecorder properties
@@ -100,30 +101,44 @@ export class VideoRecorderManager {
           error: (e) => console.error("[mp4-muxer Encoder Error]", e),
         });
 
-        // Use H.264 High Profile Level 5.1 (avc1.640033) or Baseline Level 5.1 (avc1.420033) for full HD / 4K canvas support
-        const codecString = "avc1.640033";
-        const encoderConfig: VideoEncoderConfig = {
-          codec: codecString,
-          width: roundedWidth,
-          height: roundedHeight,
-          bitrate: 15_000_000,
-          framerate: this.targetFps,
-        };
-
-        const support =
-          await VideoEncoder.isConfigSupported(encoderConfig);
-        if (support.supported && support.config) {
-          await this.videoEncoder.configure(support.config);
-        } else {
-          // Fallback to baseline level 5.1
-          await this.videoEncoder.configure({
-            codec: "avc1.420033",
-            width: roundedWidth,
-            height: roundedHeight,
-            bitrate: 15_000_000,
-            framerate: this.targetFps,
-          });
+        // Hardware first: Chrome's software H.264 encoder leaves faint trails
+        // of moved shapes on flat backgrounds that persist until the next
+        // keyframe, whatever the bitrate.
+        const candidates: VideoEncoderConfig[] = [];
+        for (const hardwareAcceleration of [
+          "prefer-hardware",
+          "no-preference",
+        ] as const) {
+          // High Profile Level 5.1, then Baseline Level 5.1
+          for (const codec of ["avc1.640033", "avc1.420033"]) {
+            candidates.push({
+              codec,
+              width: roundedWidth,
+              height: roundedHeight,
+              bitrate: 15_000_000,
+              framerate: this.targetFps,
+              hardwareAcceleration,
+            });
+          }
         }
+
+        let chosen: VideoEncoderConfig | null = null;
+        for (const candidate of candidates) {
+          const support = await VideoEncoder.isConfigSupported(candidate);
+          if (support.supported) {
+            chosen = support.config ?? candidate;
+            break;
+          }
+        }
+        if (!chosen) throw new Error("No supported H.264 encoder config");
+        this.videoEncoder.configure(chosen);
+
+        // Frequent keyframes bound how long software-encoder trails survive
+        this.keyFrameInterval =
+          chosen.hardwareAcceleration === "prefer-hardware" ? 60 : 10;
+        console.log(
+          `[mp4-muxer] Encoder: ${chosen.codec} (${chosen.hardwareAcceleration}), keyframe every ${this.keyFrameInterval} frames`,
+        );
 
         this.isRecording = true;
         this.frameCounter = 0;
@@ -208,7 +223,7 @@ export class VideoRecorderManager {
         const duration = Math.max(1000, nextTimestamp - timestamp);
         this.pendingDurations.set(timestamp, duration);
 
-        const keyFrame = this.frameCounter % this.targetFps === 0;
+        const keyFrame = this.frameCounter % this.keyFrameInterval === 0;
         const videoFrame = new VideoFrame(this.canvasElement, {
           timestamp,
           duration,
