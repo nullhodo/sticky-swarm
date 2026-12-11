@@ -19,6 +19,17 @@ export type TargetRule =
 
 export type InteractionMode = "attract" | "repel";
 
+export type TransitionType =
+  | "none"
+  | "fade"
+  | "slide"
+  | "zoom"
+  | "wipe"
+  | "swipeHorizontal"
+  | "swipeVertical"
+  | "cubeHorizontal"
+  | "cubeVertical";
+
 export interface ColorPalette {
   title: string;
   colors: string[];
@@ -73,6 +84,10 @@ export interface SwarmParameters {
   shadowOffsetX: number;
   shadowOffsetY: number;
   shadowOpacity: number;
+
+  // Transition (played when the simulation is reset)
+  transitionType: TransitionType;
+  transitionDurationMs: number;
 
   // Post Effects (size-like values are in screen CSS px)
   showGrain: boolean;

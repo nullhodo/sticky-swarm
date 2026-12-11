@@ -1,8 +1,9 @@
 import { SparklesIcon } from "lucide-react";
 import type React from "react";
-import type { SwarmParameters } from "../../types/swarm";
+import type { SwarmParameters, TransitionType } from "../../types/swarm";
 import { AccordionSection } from "../ui/AccordionSection";
 import { CheckboxField } from "../ui/CheckboxField";
+import { SelectField } from "../ui/SelectField";
 import { SliderField } from "../ui/SliderField";
 
 type ParamChange = (
@@ -16,6 +17,18 @@ interface EffectsSectionProps {
   onToggle: () => void;
   onParamChange: ParamChange;
 }
+
+const TRANSITION_OPTIONS: { label: string; value: TransitionType }[] = [
+  { label: "アニメーションなし", value: "none" },
+  { label: "クロスフェード", value: "fade" },
+  { label: "ズームアウト", value: "zoom" },
+  { label: "円形ワイプ", value: "wipe" },
+  { label: "スライド", value: "slide" },
+  { label: "左右スワイプ", value: "swipeHorizontal" },
+  { label: "上下スワイプ", value: "swipeVertical" },
+  { label: "キューブ回転 (Y軸)", value: "cubeHorizontal" },
+  { label: "キューブ回転 (X軸)", value: "cubeVertical" },
+];
 
 interface SliderSpec {
   key: keyof SwarmParameters;
@@ -300,7 +313,30 @@ export const EffectsSection: React.FC<EffectsSectionProps> = ({
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <div className="space-y-2.5">
+      <div className="space-y-2">
+        <SelectField
+          label="リセット時の切り替えアニメーション"
+          value={params.transitionType}
+          options={TRANSITION_OPTIONS}
+          onChange={(val) =>
+            onParamChange("transitionType", val as TransitionType)
+          }
+          description="ランダム実行・パレット変更・Undo などでシミュレーションが作り直されたときに再生"
+        />
+        {params.transitionType !== "none" && (
+          <SliderField
+            label="再生時間"
+            value={params.transitionDurationMs}
+            displayValue={`${params.transitionDurationMs}ms`}
+            min={100}
+            max={2000}
+            step={50}
+            onChange={(v) => onParamChange("transitionDurationMs", v)}
+          />
+        )}
+      </div>
+
+      <div className="space-y-2.5 pt-2 border-t border-gray-100">
         {STABLE_EFFECTS.map((spec) => (
           <EffectControl
             key={spec.toggleKey}

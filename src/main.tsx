@@ -18,6 +18,8 @@ import {
   applyPostEffects,
   hasActivePostEffects,
 } from "./core/renderers/postEffects";
+import { getSurface, withRawContext } from "./core/renderers/surface";
+import { renderTransition } from "./core/renderers/transitionRenderer";
 import {
   LOGICAL_SPACE_HEIGHT,
   LOGICAL_SPACE_WIDTH,
@@ -62,6 +64,8 @@ const App: React.FC = () => {
   const paramsRef = useRef<SwarmParameters>(params);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRestoringHistoryRef = useRef(false);
+  // Set when the simulation is reset; the draw loop then starts a transition
+  const transitionRequestRef = useRef(false);
 
   // Viewport Zoom & Pan State
   const zoomLevelRef = useRef(1.0);
@@ -104,6 +108,7 @@ const App: React.FC = () => {
   const handleRestart = useCallback(() => {
     if (engineRef.current) {
       engineRef.current.reset(paramsRef.current);
+      transitionRequestRef.current = true;
     }
   }, []);
 
@@ -429,14 +434,18 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!p5ContainerRef.current) return;
 
-    // Offscreen buffer, used only while post effects are active
+    // Offscreen buffers, used only while post effects or a transition are active
     let sceneBuffer: p5.Graphics | null = null;
+    let prevBuffer: p5.Graphics | null = null;
+    let transitionStartMs = 0;
+    let isTransitioning = false;
 
     const sketch = (p: p5) => {
-      const ensureSceneBuffer = () => {
+      const ensureBuffers = () => {
         if (!sceneBuffer)
           sceneBuffer = p.createGraphics(p.width, p.height);
-        return sceneBuffer;
+        if (!prevBuffer) prevBuffer = p.createGraphics(p.width, p.height);
+        return { scene: sceneBuffer, prev: prevBuffer };
       };
 
       p.setup = () => {
@@ -468,6 +477,8 @@ const App: React.FC = () => {
       p.windowResized = () => {
         p.resizeCanvas(p.windowWidth, p.windowHeight);
         sceneBuffer?.resizeCanvas(p.windowWidth, p.windowHeight);
+        prevBuffer?.resizeCanvas(p.windowWidth, p.windowHeight);
+        isTransitioning = false;
         const canvasEl = p5ContainerRef.current?.querySelector("canvas");
         if (recorderRef.current && canvasEl) {
           recorderRef.current.setCanvas(canvasEl);
@@ -574,6 +585,39 @@ const App: React.FC = () => {
         // Step physics simulation
         engine.step(currentParams, currentFps);
 
+        const mainSurface = getSurface(p);
+
+        // Start a transition: snapshot the frame currently on screen
+        if (transitionRequestRef.current) {
+          transitionRequestRef.current = false;
+          if (
+            mainSurface &&
+            currentParams.transitionType !== "none" &&
+            currentParams.transitionDurationMs > 0
+          ) {
+            const prevSurface = getSurface(ensureBuffers().prev);
+            if (prevSurface) {
+              withRawContext(prevSurface.ctx, () => {
+                prevSurface.ctx.clearRect(
+                  0,
+                  0,
+                  prevSurface.width,
+                  prevSurface.height,
+                );
+                prevSurface.ctx.drawImage(mainSurface.canvas, 0, 0);
+              });
+              transitionStartMs = p.millis();
+              isTransitioning = true;
+            }
+          }
+        }
+
+        const progress = isTransitioning
+          ? (p.millis() - transitionStartMs) /
+            Math.max(1, currentParams.transitionDurationMs)
+          : 1;
+        if (progress >= 1) isTransitioning = false;
+
         const sceneOptions = {
           drawDebug: true,
           drawHud: false,
@@ -582,21 +626,34 @@ const App: React.FC = () => {
           fps: currentFps,
         };
 
-        if (hasActivePostEffects(currentParams)) {
-          // Buffered path: scene → effects → main canvas
-          const scene = ensureSceneBuffer();
+        const sceneSurface =
+          mainSurface &&
+          (isTransitioning || hasActivePostEffects(currentParams))
+            ? getSurface(ensureBuffers().scene)
+            : null;
+
+        if (mainSurface && sceneSurface && sceneBuffer && prevBuffer) {
+          // Buffered path: scene → effects → transition composite
           renderSwarmScene(
-            scene,
+            sceneBuffer,
             engine,
             p.width,
             p.height,
             currentParams,
             sceneOptions,
           );
-          applyPostEffects(scene, currentParams, p.pixelDensity());
-          p.image(scene, 0, 0, p.width, p.height);
+          applyPostEffects(sceneBuffer, currentParams, p.pixelDensity());
+          const prevSurface = getSurface(prevBuffer);
+          renderTransition(
+            mainSurface,
+            prevSurface?.canvas ?? sceneSurface.canvas,
+            sceneSurface.canvas,
+            isTransitioning ? progress : 1,
+            currentParams.transitionType,
+            currentParams.backgroundColor,
+          );
         } else {
-          // Direct path (no effects)
+          // Direct path (no effects, no transition)
           renderSwarmScene(
             p,
             engine,
@@ -622,6 +679,7 @@ const App: React.FC = () => {
     return () => {
       instance.remove();
       sceneBuffer = null;
+      prevBuffer = null;
       p5InstanceRef.current = null;
       engineRef.current = null;
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);

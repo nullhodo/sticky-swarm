@@ -102,6 +102,9 @@ export const DEFAULT_SWARM_PARAMETERS: SwarmParameters = {
   shadowOffsetY: 5,
   shadowOpacity: 0.3,
 
+  transitionType: "fade",
+  transitionDurationMs: 600,
+
   showGrain: false,
   grainIntensity: 0.15,
   showVignette: false,
@@ -173,6 +176,9 @@ export const PARAMETER_COMMENTS_MAP: Record<string, string> = {
   shadowOffsetX: "ドロップシャドウのX軸オフセット (px)",
   shadowOffsetY: "ドロップシャドウのY軸オフセット (px)",
   shadowOpacity: "ドロップシャドウの不透明度 (0.0〜1.0)",
+  transitionType:
+    "リセット時の切り替えアニメーション (none, fade, slide, zoom, wipe, swipeHorizontal, swipeVertical, cubeHorizontal, cubeVertical)",
+  transitionDurationMs: "切り替えアニメーションの再生時間 (ms)",
   showGrain: "フィルムグレインを重ねる",
   grainIntensity: "グレインの強さ",
   showVignette: "ビネット (周辺減光) を重ねる",
