@@ -22,3 +22,13 @@ export function buildCssGradient(colors: string[], angle = 90): string {
   if (colors.length === 1) return colors[0];
   return `linear-gradient(${angle}deg, ${colors.join(", ")})`;
 }
+
+/** Fisher–Yates shuffle (returns a new array). */
+export function shuffled<T>(items: readonly T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}

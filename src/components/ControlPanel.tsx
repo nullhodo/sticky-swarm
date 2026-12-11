@@ -35,6 +35,7 @@ interface Props {
   onRestart: () => void;
   onRandomizeAll: () => void;
   onRandomizePalette: () => void;
+  onShufflePaletteColors: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onExportJpg: () => void;
@@ -54,6 +55,7 @@ export const ControlPanel: React.FC<Props> = ({
   onRestart,
   onRandomizeAll,
   onRandomizePalette,
+  onShufflePaletteColors,
   onUndo,
   onRedo,
   onExportJpg,
@@ -262,6 +264,7 @@ export const ControlPanel: React.FC<Props> = ({
                 onToggle={() => toggleSection("color")}
                 onParamChange={onParamChange}
                 onRandomizePalette={onRandomizePalette}
+                onShufflePaletteColors={onShufflePaletteColors}
               />
 
               <EffectsSection

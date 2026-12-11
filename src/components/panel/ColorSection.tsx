@@ -1,7 +1,13 @@
-import { CheckIcon, PaletteIcon, SparklesIcon } from "lucide-react";
+import {
+  CheckIcon,
+  PaletteIcon,
+  ShuffleIcon,
+  SparklesIcon,
+} from "lucide-react";
 import type React from "react";
 import { PREDEFINED_PALETTES } from "../../constants/palettes";
 import type { SwarmParameters } from "../../types/swarm";
+import { buildCssGradient } from "../../utils/colorUtils";
 import { AccordionSection } from "../ui/AccordionSection";
 import { CheckboxField } from "../ui/CheckboxField";
 import { PaletteDropdown } from "../ui/PaletteDropdown";
@@ -16,6 +22,7 @@ interface ColorSectionProps {
     val: SwarmParameters[keyof SwarmParameters],
   ) => void;
   onRandomizePalette: () => void;
+  onShufflePaletteColors: () => void;
 }
 
 export const ColorSection: React.FC<ColorSectionProps> = ({
@@ -24,6 +31,7 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
   onToggle,
   onParamChange,
   onRandomizePalette,
+  onShufflePaletteColors,
 }) => {
   const currentPalette =
     PREDEFINED_PALETTES[params.paletteIndex] || PREDEFINED_PALETTES[0];
@@ -152,6 +160,23 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
         </div>
       </div>
 
+      {/* Colors actually used for agents (may differ from the palette after shuffle) */}
+      <div className="space-y-1 pt-1 border-t border-gray-100">
+        <div className="flex items-center justify-between text-[11px] text-gray-500">
+          <span>使用中のエージェント色</span>
+          <span className="font-mono text-[10px] text-gray-400">
+            {params.availableObjectColors.length}色
+          </span>
+        </div>
+        <div
+          className="h-2 rounded-sm border border-black/10"
+          style={{
+            background: buildCssGradient(params.availableObjectColors),
+          }}
+          title={params.availableObjectColors.join(", ")}
+        />
+      </div>
+
       <div className="space-y-2 pt-1 border-t border-gray-100">
         <CheckboxField
           label="全エージェントを同じ色で統一"
@@ -215,14 +240,26 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onRandomizePalette}
-        className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 py-1.5 px-3 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
-      >
-        <SparklesIcon className="w-3.5 h-3.5 text-amber-700" />
-        <span>パレットをランダム切り替え</span>
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onRandomizePalette}
+          title="プリセットからパレットをランダムに選び直す"
+          className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 py-1.5 px-2 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
+        >
+          <SparklesIcon className="w-3.5 h-3.5 text-amber-700" />
+          <span>パレット切替</span>
+        </button>
+        <button
+          type="button"
+          onClick={onShufflePaletteColors}
+          title="今のパレットのまま、背景色とエージェント色の割り当てを入れ替える"
+          className="bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 py-1.5 px-2 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
+        >
+          <ShuffleIcon className="w-3.5 h-3.5 text-gray-600" />
+          <span>配色シャッフル</span>
+        </button>
+      </div>
     </AccordionSection>
   );
 };

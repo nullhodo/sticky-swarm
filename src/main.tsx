@@ -40,6 +40,7 @@ import type {
   SwarmParameters,
   TargetRule,
 } from "./types/swarm";
+import { shuffled } from "./utils/colorUtils";
 
 // Initialize p5 SVG plugin
 p5Svg(p5);
@@ -304,6 +305,37 @@ const App: React.FC = () => {
     handleRestart();
     pushStateToHistory(updated);
   }, [setParams, handleRestart, pushStateToHistory]);
+
+  const applyColorScheme = useCallback(
+    (backgroundColor: string, objectColors: string[]) => {
+      const colors = objectColors.length > 0 ? objectColors : ["#FFFFFF"];
+      const updated: SwarmParameters = {
+        ...paramsRef.current,
+        backgroundColor,
+        availableObjectColors: colors,
+        uniformColorHex: colors[Math.floor(Math.random() * colors.length)],
+      };
+      setParams(updated);
+      paramsRef.current = updated;
+      handleRestart();
+      pushStateToHistory(updated);
+    },
+    [setParams, handleRestart, pushStateToHistory],
+  );
+
+  /** Re-pick background and agent colors within the current palette. */
+  const handleShufflePaletteColors = useCallback(() => {
+    const palette =
+      PREDEFINED_PALETTES[paramsRef.current.paletteIndex] ??
+      PREDEFINED_PALETTES[0];
+    const currentBg = paramsRef.current.backgroundColor.toUpperCase();
+    const order = shuffled(palette.colors);
+    // Prefer a background different from the current one
+    const bg =
+      order.find((c) => c.toUpperCase() !== currentBg) ?? order[0];
+    const rest = order.filter((c) => c.toUpperCase() !== bg.toUpperCase());
+    applyColorScheme(bg, rest.length > 0 ? rest : palette.colors);
+  }, [applyColorScheme]);
 
   const handleUndo = useCallback(() => {
     if (historyPointer > 0) {
@@ -695,6 +727,7 @@ const App: React.FC = () => {
         onRestart={handleRestart}
         onRandomizeAll={handleRandomizeAll}
         onRandomizePalette={handleRandomizePalette}
+        onShufflePaletteColors={handleShufflePaletteColors}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExportJpg={handleExportJpg}
