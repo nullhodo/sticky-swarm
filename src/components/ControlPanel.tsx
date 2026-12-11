@@ -22,6 +22,7 @@ import type { SwarmParameters } from "../types/swarm";
 import { AgentSection } from "./panel/AgentSection";
 import { ColorSection } from "./panel/ColorSection";
 import { ConnectionSection } from "./panel/ConnectionSection";
+import { EffectsSection } from "./panel/EffectsSection";
 import { ExportSection } from "./panel/ExportSection";
 import { InteractionSection } from "./panel/InteractionSection";
 import { SystemSection } from "./panel/SystemSection";
@@ -87,6 +88,7 @@ export const ControlPanel: React.FC<Props> = ({
     connection: true,
     interaction: false,
     color: true,
+    effects: false,
     export: true,
   });
 
@@ -260,6 +262,13 @@ export const ControlPanel: React.FC<Props> = ({
                 onToggle={() => toggleSection("color")}
                 onParamChange={onParamChange}
                 onRandomizePalette={onRandomizePalette}
+              />
+
+              <EffectsSection
+                params={params}
+                isOpen={openSections.effects}
+                onToggle={() => toggleSection("effects")}
+                onParamChange={onParamChange}
               />
 
               <ExportSection

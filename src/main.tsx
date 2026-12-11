@@ -15,11 +15,15 @@ import {
 } from "./core/exporter";
 import { VideoRecorderManager } from "./core/recorder";
 import {
+  applyPostEffects,
+  hasActivePostEffects,
+} from "./core/renderers/postEffects";
+import {
   LOGICAL_SPACE_HEIGHT,
   LOGICAL_SPACE_WIDTH,
   SwarmEngine,
 } from "./core/swarmEngine";
-import { renderSwarmScene } from "./core/swarmRenderer";
+import { renderSwarmHud, renderSwarmScene } from "./core/swarmRenderer";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import "./index.css";
 import {
@@ -425,7 +429,16 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!p5ContainerRef.current) return;
 
+    // Offscreen buffer, used only while post effects are active
+    let sceneBuffer: p5.Graphics | null = null;
+
     const sketch = (p: p5) => {
+      const ensureSceneBuffer = () => {
+        if (!sceneBuffer)
+          sceneBuffer = p.createGraphics(p.width, p.height);
+        return sceneBuffer;
+      };
+
       p.setup = () => {
         const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
         if (p5ContainerRef.current) {
@@ -454,6 +467,7 @@ const App: React.FC = () => {
 
       p.windowResized = () => {
         p.resizeCanvas(p.windowWidth, p.windowHeight);
+        sceneBuffer?.resizeCanvas(p.windowWidth, p.windowHeight);
         const canvasEl = p5ContainerRef.current?.querySelector("canvas");
         if (recorderRef.current && canvasEl) {
           recorderRef.current.setCanvas(canvasEl);
@@ -560,11 +574,43 @@ const App: React.FC = () => {
         // Step physics simulation
         engine.step(currentParams, currentFps);
 
-        // Render viewport with unified renderer
-        renderSwarmScene(p, engine, p.width, p.height, currentParams, {
+        const sceneOptions = {
           drawDebug: true,
+          drawHud: false,
           zoomLevel: zoom,
           panOffset: pan,
+          fps: currentFps,
+        };
+
+        if (hasActivePostEffects(currentParams)) {
+          // Buffered path: scene → effects → main canvas
+          const scene = ensureSceneBuffer();
+          renderSwarmScene(
+            scene,
+            engine,
+            p.width,
+            p.height,
+            currentParams,
+            sceneOptions,
+          );
+          applyPostEffects(scene, currentParams, p.pixelDensity());
+          p.image(scene, 0, 0, p.width, p.height);
+        } else {
+          // Direct path (no effects)
+          renderSwarmScene(
+            p,
+            engine,
+            p.width,
+            p.height,
+            currentParams,
+            sceneOptions,
+          );
+        }
+
+        // Screen-space HUD is drawn last so effects do not touch it
+        renderSwarmHud(p, engine, p.width, p.height, currentParams, {
+          drawDebug: true,
+          zoomLevel: zoom,
           fps: currentFps,
         });
       };
@@ -575,6 +621,7 @@ const App: React.FC = () => {
 
     return () => {
       instance.remove();
+      sceneBuffer = null;
       p5InstanceRef.current = null;
       engineRef.current = null;
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);

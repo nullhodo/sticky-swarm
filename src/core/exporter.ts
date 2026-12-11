@@ -2,11 +2,12 @@ import type p5 from "p5";
 import { PARAMETER_COMMENTS_MAP } from "../constants/palettes";
 import type { SwarmParameters } from "../types/swarm";
 import { getFormattedDate } from "../utils/date";
+import { applyPostEffects } from "./renderers/postEffects";
 import type { SwarmEngine } from "./swarmEngine";
 import { renderSwarmScene } from "./swarmRenderer";
 
 /**
- * Export high-resolution raster image (JPEG) and accompanying JSONC settings.
+ * Export high-resolution raster image (JPEG, with post effects) and accompanying JSONC settings.
  */
 export function exportHighResolutionImage(
   p5Instance: p5,
@@ -19,6 +20,12 @@ export function exportHighResolutionImage(
 
   const offscreen = p5Instance.createGraphics(targetWidth, targetHeight);
   renderSwarmScene(offscreen, engine, targetWidth, targetHeight, params);
+  // Effect sizes are defined in screen CSS px: scale them to the export resolution
+  applyPostEffects(
+    offscreen,
+    params,
+    multiplier * offscreen.pixelDensity(),
+  );
 
   const timestamp = getFormattedDate();
   const baseFileName = `StickyAgentSwarm_${timestamp}_${Math.floor(targetWidth)}x${Math.floor(targetHeight)}`;
@@ -35,6 +42,7 @@ export function exportHighResolutionImage(
 
 /**
  * Export SVG vector graphic of the current swarm state.
+ * Post effects are raster-only and are not applied to SVG.
  */
 export function exportSvgVector(
   p5Instance: p5,

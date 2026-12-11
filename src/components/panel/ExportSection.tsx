@@ -65,7 +65,7 @@ export const ExportSection: React.FC<ExportSectionProps> = ({
         <button
           type="button"
           onClick={onExportJpg}
-          title="高精細JPG画像と設定ファイルを書き出し"
+          title="高精細JPG画像 (エフェクト込み) と設定ファイルを書き出し"
           className="bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 py-2 px-2.5 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
         >
           <ImageIcon className="w-3.5 h-3.5 text-rose-600" />
@@ -75,7 +75,7 @@ export const ExportSection: React.FC<ExportSectionProps> = ({
         <button
           type="button"
           onClick={onExportSvg}
-          title="p5.js-svg によるベクターSVG書き出し"
+          title="p5.js-svg によるベクターSVG書き出し (エフェクトは反映されません)"
           className="bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 py-2 px-2.5 rounded font-medium transition flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-xs"
         >
           <FileCodeIcon className="w-3.5 h-3.5 text-blue-600" />

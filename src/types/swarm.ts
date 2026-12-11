@@ -74,6 +74,34 @@ export interface SwarmParameters {
   shadowOffsetY: number;
   shadowOpacity: number;
 
+  // Post Effects (size-like values are in screen CSS px)
+  showGrain: boolean;
+  grainIntensity: number;
+  showVignette: boolean;
+  vignetteIntensity: number;
+  vignetteRadius: number;
+  showPeripheralBlur: boolean;
+  peripheralBlurAmount: number;
+  peripheralBlurRadius: number;
+  showHalftone: boolean;
+  halftoneSize: number;
+  halftoneAngle: number;
+  showDithering: boolean;
+  ditheringScale: number;
+  ditheringLevels: number;
+  showCmyk: boolean;
+  cmykOffsetFactor: number;
+  cmykIntensity: number;
+  showRiso: boolean;
+  risoOffsetPx: number;
+  risoIntensity: number;
+  showInkBleed: boolean;
+  inkBleedAmount: number;
+  inkBleedRoughness: number;
+  showPaperTexture: boolean;
+  paperRoughness: number;
+  paperColorDensity: number;
+
   // Export
   exportScaleMultiplier: number;
 }
