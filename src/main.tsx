@@ -18,7 +18,7 @@ import {
   applyPostEffects,
   hasActivePostEffects,
 } from "./core/renderers/postEffects";
-import { getSurface, withRawContext } from "./core/renderers/surface";
+import { getSurface } from "./core/renderers/surface";
 import { renderTransition } from "./core/renderers/transitionRenderer";
 import {
   LOGICAL_SPACE_HEIGHT,
@@ -80,6 +80,8 @@ const App: React.FC = () => {
   const targetLoopsRef = useRef(targetLoops);
   // Set when the simulation is reset; the draw loop then starts a transition
   const transitionRequestRef = useRef(false);
+  // Outgoing simulation, kept stepping while the transition fades it out
+  const prevEngineRef = useRef<SwarmEngine | null>(null);
 
   // N-loop recording timers
   const isLoopRecordingRef = useRef(false);
@@ -139,10 +141,28 @@ const App: React.FC = () => {
   );
 
   const handleRestart = useCallback(() => {
-    if (engineRef.current) {
-      engineRef.current.reset(paramsRef.current);
-      transitionRequestRef.current = true;
+    const current = engineRef.current;
+    if (!current) return;
+    const params = paramsRef.current;
+    const wantsTransition =
+      params.transitionType !== "none" &&
+      params.transitionDurationMs > 0;
+
+    if (!wantsTransition) {
+      current.reset(params);
+      prevEngineRef.current = null;
+      transitionRequestRef.current = false;
+      return;
     }
+
+    // Build the next scene in a fresh engine so the current one keeps moving
+    // underneath the transition instead of freezing as a still frame
+    const next = new SwarmEngine(params);
+    next.setNoiseFunction(current.noiseFunction);
+    next.reset(params);
+    prevEngineRef.current = current;
+    engineRef.current = next;
+    transitionRequestRef.current = true;
   }, []);
 
   const handleParamChange = useCallback(
@@ -282,12 +302,6 @@ const App: React.FC = () => {
 
     setParams(updated);
     paramsRef.current = updated;
-    if (engineRef.current && updated.uniformColor) {
-      engineRef.current.applyUniformColor(
-        randomAgentColor,
-        updated.darkerArmColor,
-      );
-    }
     handleRestart();
     pushStateToHistory(updated);
   }, [setParams, handleRestart, pushStateToHistory]);
@@ -736,28 +750,12 @@ const App: React.FC = () => {
 
         const mainSurface = getSurface(p);
 
-        // Start a transition: snapshot the frame currently on screen
         if (transitionRequestRef.current) {
           transitionRequestRef.current = false;
-          if (
-            mainSurface &&
-            currentParams.transitionType !== "none" &&
-            currentParams.transitionDurationMs > 0
-          ) {
-            const prevSurface = getSurface(ensureBuffers().prev);
-            if (prevSurface) {
-              withRawContext(prevSurface.ctx, () => {
-                prevSurface.ctx.clearRect(
-                  0,
-                  0,
-                  prevSurface.width,
-                  prevSurface.height,
-                );
-                prevSurface.ctx.drawImage(mainSurface.canvas, 0, 0);
-              });
-              transitionStartMs = p.millis();
-              isTransitioning = true;
-            }
+          if (mainSurface && prevEngineRef.current) {
+            ensureBuffers();
+            transitionStartMs = p.millis();
+            isTransitioning = true;
           }
         }
 
@@ -766,6 +764,12 @@ const App: React.FC = () => {
             Math.max(1, currentParams.transitionDurationMs)
           : 1;
         if (progress >= 1) isTransitioning = false;
+        if (!isTransitioning) prevEngineRef.current = null;
+
+        // The outgoing scene keeps simulating with its own parameters
+        const prevEngine = prevEngineRef.current;
+        if (prevEngine)
+          prevEngine.step(prevEngine.currentParams, currentFps);
 
         const sceneOptions = {
           drawDebug: true,
@@ -792,6 +796,21 @@ const App: React.FC = () => {
             sceneOptions,
           );
           applyPostEffects(sceneBuffer, currentParams, p.pixelDensity());
+          if (prevEngine) {
+            renderSwarmScene(
+              prevBuffer,
+              prevEngine,
+              p.width,
+              p.height,
+              prevEngine.currentParams,
+              sceneOptions,
+            );
+            applyPostEffects(
+              prevBuffer,
+              prevEngine.currentParams,
+              p.pixelDensity(),
+            );
+          }
           const prevSurface = getSurface(prevBuffer);
           renderTransition(
             mainSurface,
