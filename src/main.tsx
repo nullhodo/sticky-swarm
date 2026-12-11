@@ -845,6 +845,8 @@ const App: React.FC = () => {
           zoomLevel: zoom,
           fps: currentFps,
         });
+
+        recorderRef.current?.captureFrame();
       };
     };
 
