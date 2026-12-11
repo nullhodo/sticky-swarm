@@ -109,8 +109,15 @@ export class VideoRecorderManager {
           "prefer-hardware",
           "no-preference",
         ] as const) {
-          // High Profile Level 5.1, then Baseline Level 5.1
-          for (const codec of ["avc1.640033", "avc1.420033"]) {
+          // High / Main / Baseline at Level 5.1, then the same at Level 4.0
+          for (const codec of [
+            "avc1.640033",
+            "avc1.4d0033",
+            "avc1.420033",
+            "avc1.640028",
+            "avc1.4d0028",
+            "avc1.420028",
+          ]) {
             candidates.push({
               codec,
               width: roundedWidth,
@@ -122,15 +129,22 @@ export class VideoRecorderManager {
           }
         }
 
+        // isConfigSupported can report a hardware encoder that then fails on
+        // the first encode, so each candidate is also test-encoded
         let chosen: VideoEncoderConfig | null = null;
         for (const candidate of candidates) {
           const support = await VideoEncoder.isConfigSupported(candidate);
-          if (support.supported) {
-            chosen = support.config ?? candidate;
+          if (!support.supported) continue;
+          const config = support.config ?? candidate;
+          if (await this.probeEncoder(config, this.canvasElement)) {
+            chosen = config;
             break;
           }
+          console.warn(
+            `[mp4-muxer] Encoder probe failed: ${config.codec} (${config.hardwareAcceleration})`,
+          );
         }
-        if (!chosen) throw new Error("No supported H.264 encoder config");
+        if (!chosen) throw new Error("No working H.264 encoder config");
         this.videoEncoder.configure(chosen);
 
         // Frequent keyframes bound how long software-encoder trails survive
@@ -244,6 +258,41 @@ export class VideoRecorderManager {
     }
   }
 
+  /** Encodes a few frames of the canvas to confirm the config really works. */
+  private async probeEncoder(
+    config: VideoEncoderConfig,
+    canvas: HTMLCanvasElement,
+  ): Promise<boolean> {
+    let failed = false;
+    let outputs = 0;
+    const encoder = new VideoEncoder({
+      output: () => {
+        outputs++;
+      },
+      error: () => {
+        failed = true;
+      },
+    });
+    try {
+      encoder.configure(config);
+      const frameDuration = Math.round(1_000_000 / this.targetFps);
+      for (let i = 0; i < 3; i++) {
+        const frame = new VideoFrame(canvas, {
+          timestamp: i * frameDuration,
+          duration: frameDuration,
+        });
+        encoder.encode(frame, { keyFrame: i === 0 });
+        frame.close();
+      }
+      await encoder.flush();
+      return !failed && outputs > 0;
+    } catch {
+      return false;
+    } finally {
+      if (encoder.state !== "closed") encoder.close();
+    }
+  }
+
   public async stopRecording(
     customFilename?: string,
   ): Promise<string | null> {
@@ -257,7 +306,11 @@ export class VideoRecorderManager {
         console.log(
           "[mp4-muxer] Flushing VideoEncoder and finalizing MP4...",
         );
-        await this.videoEncoder.flush();
+        // An encoder that failed mid-recording is already closed; keep
+        // whatever it produced before the failure
+        if (this.videoEncoder.state !== "closed") {
+          await this.videoEncoder.flush();
+        }
         if (this.encodedChunkCount === 0) {
           console.warn(
             "[mp4-muxer] No video chunks encoded, skipping save.",
