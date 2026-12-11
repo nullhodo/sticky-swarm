@@ -40,7 +40,7 @@ import type {
   SwarmParameters,
   TargetRule,
 } from "./types/swarm";
-import { shuffled } from "./utils/colorUtils";
+import { generateGradientTheme, shuffled } from "./utils/colorUtils";
 
 // Initialize p5 SVG plugin
 p5Svg(p5);
@@ -336,6 +336,15 @@ const App: React.FC = () => {
     const rest = order.filter((c) => c.toUpperCase() !== bg.toUpperCase());
     applyColorScheme(bg, rest.length > 0 ? rest : palette.colors);
   }, [applyColorScheme]);
+
+  /** Build a background + agent color set from a single base color. */
+  const handleGenerateGradientTheme = useCallback(
+    (baseHex: string) => {
+      const theme = generateGradientTheme(baseHex);
+      applyColorScheme(theme.backgroundColor, theme.objectColors);
+    },
+    [applyColorScheme],
+  );
 
   const handleUndo = useCallback(() => {
     if (historyPointer > 0) {
@@ -728,6 +737,7 @@ const App: React.FC = () => {
         onRandomizeAll={handleRandomizeAll}
         onRandomizePalette={handleRandomizePalette}
         onShufflePaletteColors={handleShufflePaletteColors}
+        onGenerateGradientTheme={handleGenerateGradientTheme}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExportJpg={handleExportJpg}

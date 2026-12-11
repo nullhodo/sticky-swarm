@@ -36,6 +36,7 @@ interface Props {
   onRandomizeAll: () => void;
   onRandomizePalette: () => void;
   onShufflePaletteColors: () => void;
+  onGenerateGradientTheme: (baseHex: string) => void;
   onUndo: () => void;
   onRedo: () => void;
   onExportJpg: () => void;
@@ -56,6 +57,7 @@ export const ControlPanel: React.FC<Props> = ({
   onRandomizeAll,
   onRandomizePalette,
   onShufflePaletteColors,
+  onGenerateGradientTheme,
   onUndo,
   onRedo,
   onExportJpg,
@@ -265,6 +267,7 @@ export const ControlPanel: React.FC<Props> = ({
                 onParamChange={onParamChange}
                 onRandomizePalette={onRandomizePalette}
                 onShufflePaletteColors={onShufflePaletteColors}
+                onGenerateGradientTheme={onGenerateGradientTheme}
               />
 
               <EffectsSection

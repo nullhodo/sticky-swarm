@@ -1,10 +1,12 @@
 import {
+  BlendIcon,
   CheckIcon,
   PaletteIcon,
   ShuffleIcon,
   SparklesIcon,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { PREDEFINED_PALETTES } from "../../constants/palettes";
 import type { SwarmParameters } from "../../types/swarm";
 import { buildCssGradient } from "../../utils/colorUtils";
@@ -23,6 +25,7 @@ interface ColorSectionProps {
   ) => void;
   onRandomizePalette: () => void;
   onShufflePaletteColors: () => void;
+  onGenerateGradientTheme: (baseHex: string) => void;
 }
 
 export const ColorSection: React.FC<ColorSectionProps> = ({
@@ -32,7 +35,10 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
   onParamChange,
   onRandomizePalette,
   onShufflePaletteColors,
+  onGenerateGradientTheme,
 }) => {
+  const [gradientBaseColor, setGradientBaseColor] = useState("#3B82F6");
+
   const currentPalette =
     PREDEFINED_PALETTES[params.paletteIndex] || PREDEFINED_PALETTES[0];
 
@@ -160,7 +166,7 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
         </div>
       </div>
 
-      {/* Colors actually used for agents (may differ from the palette after shuffle) */}
+      {/* Colors actually used for agents (may differ from the palette after shuffle / gradient theme) */}
       <div className="space-y-1 pt-1 border-t border-gray-100">
         <div className="flex items-center justify-between text-[11px] text-gray-500">
           <span>使用中のエージェント色</span>
@@ -259,6 +265,31 @@ export const ColorSection: React.FC<ColorSectionProps> = ({
           <ShuffleIcon className="w-3.5 h-3.5 text-gray-600" />
           <span>配色シャッフル</span>
         </button>
+      </div>
+
+      {/* Gradient theme generator */}
+      <div className="space-y-1.5 pt-2 border-t border-gray-100">
+        <span className="block text-[11px] text-gray-500">
+          単色からグラデーションテーマを作成
+        </span>
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={gradientBaseColor}
+            onChange={(e) => setGradientBaseColor(e.target.value)}
+            className="w-8 h-8 rounded border border-gray-300 p-0.5 cursor-pointer shrink-0"
+            title="ベース色を選択"
+          />
+          <button
+            type="button"
+            onClick={() => onGenerateGradientTheme(gradientBaseColor)}
+            title="ベース色から明るい背景色と、濃淡・補色のエージェント色を作る"
+            className="flex-1 bg-gray-900 hover:bg-gray-800 text-white py-1.5 px-2 rounded text-xs font-medium transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+          >
+            <BlendIcon className="w-3.5 h-3.5" />
+            <span>グラデーション生成</span>
+          </button>
+        </div>
       </div>
     </AccordionSection>
   );
