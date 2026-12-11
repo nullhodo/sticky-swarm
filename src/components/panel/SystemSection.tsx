@@ -61,10 +61,10 @@ export const SystemSection: React.FC<SystemSectionProps> = ({
       <SliderField
         label="回転速度"
         value={params.rotationSpeed}
-        displayValue={params.rotationSpeed.toFixed(1)}
+        displayValue={params.rotationSpeed.toFixed(2)}
         min={0.0}
-        max={3.0}
-        step={0.1}
+        max={1.0}
+        step={0.01}
         onChange={(val) => onParamChange("rotationSpeed", val)}
       />
 

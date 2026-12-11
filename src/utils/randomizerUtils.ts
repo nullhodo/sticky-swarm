@@ -76,7 +76,7 @@ export function buildRandomizedParameters(
   }
   if (targets.motion) {
     next.movementSpeed = round(randRange(0.5, 3.0), 1);
-    next.rotationSpeed = round(randRange(0, 2.0), 1);
+    next.rotationSpeed = round(randRange(0, 1.0), 2);
   }
   if (targets.agentShape) {
     next.baseRadius = randInt(10, 34);
